@@ -23,7 +23,7 @@ const MAX_PRESTIGE := 5
 const HOLDER_BONUS := 1.05                       # D-122
 const RESTED_PER_HOUR := 600.0                   # D-141: seconds banked per hour away
 const RESTED_CAP := 7200.0                       # D-141: two hours
-const AWAY_MIN := 600.0                          # Proposed: pauses under 10 minutes (walking on, a station trip) aren't time away
+const AWAY_MIN := 600.0                          # D-148: pauses under 10 minutes (walking on, a station trip) aren't time away
 const PROCESS_SHARE := 0.1                       # D-121: 10% of the base gather seconds of the raw items used
 const FIRST_CRAFT := 500                         # D-121, read by D-143
 
@@ -142,7 +142,7 @@ func is_holder() -> bool:
 
 ## The rested bank right now, with the time away since the last gather added (D-141). `busy` is the gather
 ## being finished: its own seconds aren't time away. A pause shorter than AWAY_MIN is play, not time away
-## (Proposed), so gathering on and on never banks anything.
+## (D-148), so gathering on and on never banks anything.
 func rested_now(now := -1, busy := 0.0) -> float:
 	if now < 0:
 		now = int(Time.get_unix_time_from_system())

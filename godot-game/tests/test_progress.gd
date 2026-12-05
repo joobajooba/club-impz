@@ -84,6 +84,7 @@ func _check_gather() -> void:
 
 
 ## D-141: 10 minutes per hour away, up to 2 hours; double skill XP while it lasts; seconds come off the bank.
+## D-148: a pause under 10 minutes isn't time away.
 func _check_rested() -> void:
 	_reset()
 	Progress.add_gather("lumbering", "pine_log", 30.0, "", 1000)
