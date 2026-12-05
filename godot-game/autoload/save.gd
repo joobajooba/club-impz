@@ -27,7 +27,7 @@ func _ready() -> void:
 	_timer.timeout.connect(write)
 	add_child(_timer)
 	read()
-	for s in [Inventory.changed, Inventory.coins_changed, Inventory.held_changed, Stable.changed, Look.changed, profile_changed]:
+	for s in [Inventory.changed, Inventory.coins_changed, Inventory.held_changed, Stable.changed, Look.changed, profile_changed, Progress.changed]:
 		s.connect(func(_a = null): _timer.start())
 
 
@@ -53,6 +53,7 @@ func state() -> Dictionary:
 		},
 		look = Look.worn,
 		profile = profile,
+		progress = Progress.state(),
 	}
 
 
@@ -88,6 +89,9 @@ func read() -> void:
 		return
 	_apply_inventory(data.get("inventory", {}))
 	_apply_stable(data.get("stable", {}))
+	var prog = data.get("progress", {})
+	if prog is Dictionary:
+		Progress.apply(prog)              # skill XP, player XP, prestige (TEST until the server grants XP)
 	var look = data.get("look", {})
 	if look is Dictionary:
 		Look.wear(look)               # trait ids the build no longer has fall back to the base imp (Look.shown)

@@ -58,8 +58,12 @@ static func mine_time(ore: String, pick_id: String) -> float:
 
 ## One ore into the inventory, and the gem roll (section 4.2: the ore is still received). The 1-in-gem_in
 ## chance takes the same capped boosts as the gathering areas (Inventory.rare_boost: D-059, D-130, D-133).
-static func give(ore: String) -> void:
+## Then the XP (Progress.add_gather): `seconds` is how long the ore took, the pickaxe's mine time by default.
+static func give(ore: String, seconds := -1.0) -> void:
 	var o: Dictionary = ORES[ore]
 	Inventory.gain(o.item)
+	var gem := ""
 	if randf() < Inventory.rare_boost("mining") / float(o.gem_in) and Inventory.has_room(o.gem):
 		Inventory.gain(o.gem, 1, true)
+		gem = o.gem
+	Progress.add_gather("mining", o.item, seconds if seconds >= 0.0 else mine_time(ore, Inventory.held.pickaxe), gem)

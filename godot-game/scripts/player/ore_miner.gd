@@ -143,7 +143,7 @@ func _process(delta: float) -> void:
 			stop()
 			return
 		done = 0.0
-		Mining.give(ore)
+		Mining.give(ore, need)
 		mined += 1
 		ToolFx.burst(get_tree().current_scene, vein.call("centre") + Vector3.UP * 0.9, CHIPS.get(ore, [Color.WHITE]), 24, 3.2, 0.08)
 	Mining.progress[key] = done
@@ -218,6 +218,6 @@ func _on_struck(kind: String, pos: Vector3) -> void:
 		stop()
 		return
 	if randf() < minf(0.95, dt / mine_time(ore) * chance_scale):
-		Mining.give(ore)
+		Mining.give(ore, mine_time(ore))      # an event ore pays the vein's mine time on average
 		mined += 1
 		ToolFx.burst(host, pos + Vector3.UP * 0.2, CHIPS.get(ore, [Color.WHITE]), 26, 3.4, 0.08)

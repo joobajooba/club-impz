@@ -220,4 +220,5 @@ func _fell() -> void:
 	tw.tween_method(sink, 1.0, 0.0, 0.6).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	tw.tween_callback(node.queue_free)
 	Inventory.gain(Lumbering.TREES[t.tree].log)        # one log per tree (resource_gathering.md section 5)
+	Progress.add_gather("lumbering", Lumbering.TREES[t.tree].log, need)   # no sap yet (5.1 is Proposed)
 	Inventory.message.emit("%s chopped down. It grows back in %d minutes." % [Lumbering.TREES[t.tree].label, int(Lumbering.regrow / 60.0)])

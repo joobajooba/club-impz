@@ -27,7 +27,7 @@
 | First-craft XP counts the tool's **place in its tree** (section 3.2). | D-143 |
 | This doc stays the XP doc; `XP-INTERPRETATION.md` holds the reasoning behind D-141 to D-143. | D-144 |
 
-**What is built today:** nothing for player or skill XP. `GameData.SKILLS` lists the five skills and their stations, but no XP is earned or saved. Battle animals have XP on TEST numbers (`Stable.xp_to_next` is `50 × level`). The profile menu prompt (PR #57) shows player level, prestige and skill levels as TEST data only, because this system was not designed yet.
+**What is built today (TEST, PR in review):** `godot-game/autoload/progress.gd` as section 8 describes, saved on the device until the server grants XP. Ores, gems and logs take their tier from the world's tables (`Mining.ORES`, `Lumbering.TREES`), not GameData's item tiers. The build reads D-141's "while away" as pauses of 10 minutes or more, not counting the gather's own seconds (**Proposed**). Read literally, a nonstop gatherer banked a little time between every two gathers, so every gather was doubled. No XP UI yet. Battle animals have XP on TEST numbers (`Stable.xp_to_next` is `50 × level`). The profile menu prompt (PR #57) shows player level, prestige and skill levels as TEST data only, because this system was not designed yet.
 
 **Still open in the decided docs:** `resource_gathering.md` open question 1 asks how much **player level XP** each gather gives. Section 3.2 answers it (Decided, D-121).
 
