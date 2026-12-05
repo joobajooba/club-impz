@@ -97,10 +97,35 @@ def lighten(c, t):
     return np.minimum(c + (250 - c) * t, 250)
 
 
-def map_flat(L, an, main, mid, deep):
-    ts = [an['lo'] * .8, an['lo'], an['q1'], an['med'], an['lit'], an['hi']]
-    cs = [deep, mid * .75 + deep * .25, mid * .34 + main * .66, mid * .14 + main * .86, main, lighten(main, .10)]
+# Skin-luminance percentiles for the flat ramp. They split the skin about as the NFT art does
+# (main ~57%, mid ~34%, deep ~9%, measured per colour on docs/imp-traits/bodies): the darkest few
+# percent go deep, the shaded side sits on mid, the lit side on main, the brightest 0.5% a touch lighter.
+FLAT_PCT = (1, 5, 12, 33, 41, 92, 99.5)
+
+
+def flat_anchors(L, mask):
+    return [np.percentile(L[mask], p) for p in FLAT_PCT]
+
+
+def map_flat(L, ts, main, mid, deep):
+    cs = [deep, mid * .55 + deep * .45, mid, mid * .85 + main * .15, main, main, lighten(main, .12)]
     return np.stack([np.interp(L, ts, [c[k] for c in cs]) for k in range(3)], -1)
+
+
+def local_dark(L, keep, rid, r=2):
+    """How much darker each texel is than the skin around it on the same face (mouth, brow and fold lines).
+    Smooth shading scores ~0, so only the drawn marks are picked out."""
+    H, W = L.shape
+    P, K = np.pad(L, r, mode='edge'), np.pad(keep, r)
+    R = np.pad(rid, r, constant_values=-2)
+    s, n = np.zeros(L.shape), np.zeros(L.shape)
+    for dy in range(-r, r + 1):
+        for dx in range(-r, r + 1):
+            win = (slice(r + dy, r + dy + H), slice(r + dx, r + dx + W))
+            m = K[win] & (R[win] == rid)
+            s += np.where(m, P[win], 0)
+            n += m
+    return np.maximum(np.where(n > 0, s / np.maximum(n, 1), L) - L, 0)
 
 
 def map_ramp(t, ramp):
@@ -160,9 +185,13 @@ def paint(name, src):
     L = lum(a)
     if name in FLAT:
         main, mid, deep = [hx(c) for c in FLAT[name]]
-        # the tail is in the body's dark shade (collection doc, section 2)
-        Lt = np.where(tail, an['lo'] + (L - an['lo']) * .45, L)
-        body = map_flat(Lt, an, main, mid, deep)
+        body = map_flat(L, flat_anchors(L, skin & ~tail), main, mid, deep)
+        # the tail is in the body's dark shade (collection doc, section 2), with a little of its shading kept
+        tt = np.clip((L - an['lo']) / max(an['hi'] - an['lo'], 1), 0, 1)[..., None]
+        body = np.where(tail[..., None], deep * (1 - tt * .35) + mid * tt * .35, body)
+        # drawn marks keep their contrast: the mouth and fold lines go toward the deep shade
+        t = np.clip((local_dark(L, skin, rid) - 6) / 24, 0, .85)[..., None]
+        body = body * (1 - t) + deep * t
         hue = colorsys.rgb_to_hsv(*(main / 255))[0]
         bt = bone_tint(a, hue, .25 if name == 'silver' else .7)
     else:
