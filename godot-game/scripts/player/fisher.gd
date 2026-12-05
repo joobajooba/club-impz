@@ -239,7 +239,7 @@ func _process(delta: float) -> void:
 ## Inside the bite window: the fish comes out with a splash, then the Imp casts again.
 func _land() -> void:
 	var row: Dictionary = spot.row
-	Fishing.give(row)
+	Fishing.give(row, catch_time())
 	caught += 1
 	Fishing.progress[String(spot.name)] = 0.0
 	spot.pull = 0.0

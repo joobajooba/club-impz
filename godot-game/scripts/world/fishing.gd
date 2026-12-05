@@ -65,7 +65,11 @@ static func bite_window(row: Dictionary, rod_id: String) -> float:
 
 ## One fish into the inventory, and the pearl roll (D-112: the fish is still received). The chance takes the
 ## same capped boosts as every rare drop (Inventory.rare_boost: an inlaid gem or pearl on the rod, D-133/D-134).
-static func give(row: Dictionary) -> void:
+## Then the XP (Progress.add_gather): `seconds` is how long the catch took, the rod's catch time by default.
+static func give(row: Dictionary, seconds := -1.0) -> void:
 	Inventory.gain(row.raw)
+	var pearl := ""
 	if randf() < float(row.rare_chance) * Inventory.rare_boost("fishing", row.tier) and Inventory.has_room(row.rare):
 		Inventory.gain(row.rare, 1, true)
+		pearl = row.rare
+	Progress.add_gather("fishing", row.raw, seconds if seconds >= 0.0 else catch_time(row, Inventory.held.rod), pearl)

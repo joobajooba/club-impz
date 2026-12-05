@@ -23,6 +23,7 @@ extends Node
 ##   --goto_mob=wolf  stand 7 m from the first mob of that kind   --follow --follow_dist=4 --follow_h=0.7  keep beside it   --look_at  a free camera on it
 ##   --goto_scatter=rock_swamp_l  stand by the first scattered mesh of that alias
 ##   --goto_ore=gold  stand next to the first vein of that ore (void / stellarite: the event vein)   --unlock_tools  own every tool   --equip=iron_axe  equip a tool from the grid
+##   --levels=50                 every skill at level 50 (writes the XP to the save)
 ##   --mem_log=5                 print memory use every 5 s   --mem_cycle=6   go through the portal 6 times (there and
 ##                               back), printing memory after each world has loaded, then quit (leak hunting)
 ##   --wallet=0x…                desktop only: show that wallet's impz.club account (read only) in the HUD and
@@ -192,6 +193,8 @@ func _ready() -> void:
 			Inventory.gain(id, 3)
 	if args.has("unlock_tools"):                           # testing: own every tool (the spare ones go in the grid)
 		Inventory.test_unlock_tools()
+	if args.has("levels"):                                 # testing: --levels=50, every skill at that level
+		Progress.test_set_levels(int(args["levels"]))
 	if args.has("equip"):                                  # testing: --equip=iron_axe, as if dragged onto its slot
 		Inventory.hold(args["equip"])
 		print("EQUIP held ", Inventory.held, " grid ", Inventory.items.keys().slice(0, 12))

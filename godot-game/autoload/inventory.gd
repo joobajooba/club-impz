@@ -235,12 +235,20 @@ func pick_tool_for(skill: String, row: Dictionary) -> void:
 
 
 ## One gathering action finished: take the energy, give the raw item and roll the rare drop.
+## XP (Progress.add_gather) counts the tier's gather time with the held tool's 5% a tier (TEST: these
+## gathering spots take a few seconds, not the doc's time).
 func gather(skill: String, row: Dictionary) -> void:
 	_set_energy(energy - GameData.GATHER_ENERGY)
 	if add(row.raw):
 		looted.emit(row.raw, 1, false)
+	var rare := ""
 	if randf() < row.rare_chance * rare_boost(skill, row.tier) and add(row.rare):
 		looted.emit(row.rare, 1, true)
+		rare = row.rare
+	var kind: String = GameData.SKILLS[skill].tool
+	var above := maxi(0, int(held_tool(kind).tier) - int(GameData.tool_for_tier(kind, row.tier).tier))
+	var secs: float = Progress.BASE_SECONDS[Progress.gather_tier(row.raw) - 1] * maxf(0.2, 1.0 - 0.05 * above)
+	Progress.add_gather(skill, row.raw, secs, rare)
 
 
 ## How much the rare-drop chance is raised for this skill (D-133): the Stellarite pickaxe x2 for gems (D-059),
@@ -313,6 +321,7 @@ func process(row: Dictionary, n: int) -> void:
 	remove(row.raw, n * row.per)
 	add(row.made, n)
 	looted.emit(row.made, n, false)
+	Progress.add_processing(row.raw, n * row.per)      # player XP only (D-121)
 
 
 # --- crafting (D-006, D-058, D-060, D-063, D-069, D-106, D-107, D-110; parts D-125 to D-134) ---------
@@ -484,6 +493,7 @@ func craft(t: Dictionary, rehaft := false) -> bool:
 	if owned[t.kind].filter(func(id): return GameData.is_assembled(GameData.tools[id])).size() >= 2 or from != "":
 		unfolded["take_apart"] = true
 	looted.emit(t.id, 1, true)
+	Progress.add_first_craft(t.id)                   # once per tool (D-143)
 	return true
 
 

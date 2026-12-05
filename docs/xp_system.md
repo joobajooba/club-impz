@@ -27,7 +27,7 @@
 | First-craft XP counts the tool's **place in its tree** (section 3.2). | D-143 |
 | This doc stays the XP doc; `XP-INTERPRETATION.md` holds the reasoning behind D-141 to D-143. | D-144 |
 
-**What is built today:** nothing for player or skill XP. `GameData.SKILLS` lists the five skills and their stations, but no XP is earned or saved. Battle animals have XP on TEST numbers (`Stable.xp_to_next` is `50 × level`). The profile menu prompt (PR #57) shows player level, prestige and skill levels as TEST data only, because this system was not designed yet.
+**What is built today (TEST, PR in review):** `godot-game/autoload/progress.gd` as section 8 describes, saved on the device until the server grants XP. Ores, gems and logs take their tier from the world's tables (`Mining.ORES`, `Lumbering.TREES`), not GameData's item tiers. D-141's "while away" means pauses of 10 minutes or more, not counting the gather's own seconds (D-148). Read literally, a nonstop gatherer banked a little time between every two gathers, so every gather was doubled. No XP UI yet. Battle animals have XP on TEST numbers (`Stable.xp_to_next` is `50 × level`). The profile menu prompt (PR #57) shows player level, prestige and skill levels as TEST data only, because this system was not designed yet.
 
 **Still open in the decided docs:** `resource_gathering.md` open question 1 asks how much **player level XP** each gather gives. Section 3.2 answers it (Decided, D-121).
 
@@ -87,6 +87,7 @@ The player level is the "how much have you played" track. Skills already show "h
 ### 3.5 Rested XP (Decided, D-141)
 
 - **While away, a player banks rested time:** 10 minutes for every hour since their last gather, up to **2 hours** (full after 12 hours away).
+- **Time away means a pause of 10 minutes or more** between gathers, not counting the gather's own seconds (D-148). Shorter pauses are play and bank nothing.
 - **While rested time lasts, every gather gives double skill XP**, gems included. The gather's seconds come off the bank. One bank for all five skills.
 - **Skill XP only.** Player XP stays at 1 per second (section 3.2).
 - **Order:** base XP × 2 (rested) × 1.05 (holder, section 3.3), rounded down once.

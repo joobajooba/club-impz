@@ -641,21 +641,16 @@ func recipe_at(skill: String, level: int) -> Dictionary:
 	return {}
 
 
-## The player's level in a skill, or -1 while skill XP isn't built. There is no XP system yet (xp_system.md is
-## still a proposal), so debug builds read the TEST levels in data/profile_test.json, like the Profile menu does.
-## While it is -1 nothing is level locked.
+## The player's level in a skill, worked out from their XP (the Progress autoload, xp_system.md section 4).
+## Headless tests set `_test_levels_read` and then `_test_levels` instead: a skill not in it is -1, which locks
+## nothing.
 var _test_levels := {}
 var _test_levels_read := false
 
 func skill_level(skill: String) -> int:
-	if not _test_levels_read:
-		_test_levels_read = true
-		if OS.is_debug_build() and FileAccess.file_exists("res://data/profile_test.json"):
-			var d = JSON.parse_string(FileAccess.get_file_as_string("res://data/profile_test.json"))
-			if d is Dictionary:
-				for k in d.get("skills", {}):
-					_test_levels[k] = int(d["skills"][k].get("level", -1))
-	return int(_test_levels.get(skill, -1))
+	if _test_levels_read:
+		return int(_test_levels.get(skill, -1))
+	return Progress.skill_level(skill)
 
 
 var _icon_cache := {}
