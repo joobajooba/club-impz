@@ -1,17 +1,25 @@
 extends CanvasLayer
 ## The game HUD.
 ## - Top left, the player card: the Imp's head (drawn from the look it wears), the impz.club username
-##   and Imp Coin balance (the account in the Profile menu, ui/profile/account_panel.gd), and the energy
-##   bar. Clicking it opens the Profile menu.
+##   and Imp Coin balance (the account in the Profile menu, ui/profile/account_panel.gd), the player level
+##   with its prestige icon and a thin player XP bar (xp_system.md section 6; hover for the XP and any
+##   rested time), and the energy bar. Clicking it opens the Profile menu.
 ## - Under it, the tool bar: five square slots (pickaxe, sword, axe, sickle, rod), each showing the tool of
 ##   that kind the player uses; everyone starts with the stone ones (and a driftwood rod). The one in hand
 ##   is lit and held in the Imp's right fist; 1 to 5 or a click takes one out; tools are swapped in the inventory (I)
 ##   and left click or E swings it (imp_visual.gd ACTIONS).
 ## - At the bottom, the "F Mine Tin" prompt, a short "+1 Tin ore" line for every pickup (rare drops and
-##   new tools are highlighted) and short notices such as "Inventory full".
+##   new tools are highlighted) and short notices such as "Inventory full". Above them, an XP drop for every
+##   gather ("+32 Mining XP", with "rested x2" while rested time lasts).
+## - Top centre, level-up toasts (Progress signals): "Mining level 15" with any recipe it unlocked, a bigger
+##   one for a player level, prestige and level 50. They never stop play: nothing to close, they fade.
 ## Colours from UIKit.
 
 const LINE_TIME := 2.6
+const XP_TIME := 3.0                          # game_menus.md section 3.1: XP drops fade after 3 seconds
+const TOAST_TIME := 4.0
+const SKILL_SOUND := "res://assets/sounds/level_up_skill.wav"
+const PLAYER_SOUND := "res://assets/sounds/level_up_player.wav"
 const ImpVisual := preload("res://scripts/player/imp_visual.gd")
 const AccountPanel := preload("res://ui/profile/account_panel.gd")
 const WalletBridge := preload("res://ui/profile/wallet_bridge.gd")
@@ -36,6 +44,15 @@ var _tool_name: Label
 var _prompt: PanelContainer
 var _keys: Array = []        # [key label, text label] x 2
 var _loot: VBoxContainer
+var _level_row: HBoxContainer
+var _prestige_icon: TextureRect
+var _level_text: Label
+var _xp_bar: ProgressBar
+var _xp_box: VBoxContainer
+var _toasts: VBoxContainer
+var _xp_pending := {}        # skill -> XP this frame (a gather and its rare drop make one line)
+var _levels_pending := {}    # skill ("" = the player level) -> {level, recipes}: one toast per skill a frame
+var _sounds := {}            # "skill" / "player" -> AudioStreamPlayer
 
 
 func _ready() -> void:
@@ -56,12 +73,19 @@ func _ready() -> void:
 	Net.status_changed.connect(_on_account)
 	Save.profile_changed.connect(_on_title)
 	_on_title()
+	_on_progress()
+	Progress.changed.connect(_on_progress)
+	Progress.xp_gained.connect(_on_xp)
+	Progress.skill_level_up.connect(_queue_level)
+	Progress.player_level_up.connect(func(l: int): _queue_level("", l))
+	Progress.prestiged.connect(_on_prestiged)
 
 
 func _process(_delta: float) -> void:
 	var s := Inventory.seconds_to_reset()
 	_energy_bar.tooltip_text = "Energy %d / %d. Refills in %dh %dm (00:00 and 12:00 UTC)" % [
 		Inventory.energy, GameData.ENERGY_MAX, s / 3600, s / 60 % 60]
+	_level_row.tooltip_text = _level_tip()          # the rested time grows while away
 
 
 ## 1 to 5: take out the tool in that slot of the tool bar (Alt+3 to Alt+7 are the debug keys).
@@ -106,6 +130,11 @@ func _build() -> void:
 	bottom.add_theme_constant_override("separation", 8)
 	bottom.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(bottom)
+	_xp_box = VBoxContainer.new()
+	_xp_box.alignment = BoxContainer.ALIGNMENT_END
+	_xp_box.add_theme_constant_override("separation", 0)
+	_xp_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bottom.add_child(_xp_box)
 	_loot = VBoxContainer.new()
 	_loot.alignment = BoxContainer.ALIGNMENT_END
 	_loot.add_theme_constant_override("separation", 4)
@@ -127,6 +156,21 @@ func _build() -> void:
 		prow.add_child(text)
 		_keys.append([key, text])
 	_prompt.visible = false
+
+	_toasts = VBoxContainer.new()
+	_toasts.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+	_toasts.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_toasts.offset_top = 90
+	_toasts.add_theme_constant_override("separation", 8)
+	_toasts.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_toasts)
+	for k in ["skill", "player"]:
+		var p := AudioStreamPlayer.new()
+		p.stream = load(SKILL_SOUND if k == "skill" else PLAYER_SOUND)
+		p.bus = "Interface"
+		p.volume_db = -6.0
+		add_child(p)
+		_sounds[k] = p
 
 
 # --- the player card --------------------------------------------------------------------
@@ -167,6 +211,26 @@ func _build_card() -> Control:
 	_title.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_title.visible = false
 	col.add_child(_title)
+
+	_level_row = HBoxContainer.new()                     # Lv 12, the prestige icon and a thin player XP bar
+	_level_row.add_theme_constant_override("separation", 5)
+	_level_row.mouse_filter = Control.MOUSE_FILTER_PASS  # its own tooltip; the click still opens the profile
+	col.add_child(_level_row)
+	_prestige_icon = UIKit.icon(null, 16)
+	_prestige_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_level_row.add_child(_prestige_icon)
+	_level_text = UIKit.label("", UIKit.RARE, 13)
+	_level_text.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_level_row.add_child(_level_text)
+	_xp_bar = ProgressBar.new()
+	_xp_bar.custom_minimum_size = Vector2(0, 8)
+	_xp_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_xp_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_xp_bar.show_percentage = false
+	_xp_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_xp_bar.add_theme_stylebox_override("background", UIKit.bar_track())
+	_xp_bar.add_theme_stylebox_override("fill", UIKit.bar(Color.WHITE))
+	_level_row.add_child(_xp_bar)
 
 	var coin_row := HBoxContainer.new()
 	coin_row.add_theme_constant_override("separation", 6)
@@ -291,6 +355,147 @@ func _on_title() -> void:
 func _on_energy(value: int) -> void:
 	_energy_bar.value = value
 	_energy_text.text = str(value)
+
+
+# --- the player level and XP (Progress, TEST: saved on this computer) ------------------------------
+
+func _on_progress() -> void:
+	var p := Progress.player_bar()
+	_prestige_icon.texture = load("res://sprites/items/prestige_%d.png" % clampi(Progress.prestige, 0, 5)) as Texture2D
+	_level_text.text = "Lv %d" % p.level
+	_xp_bar.max_value = maxf(1.0, p.need)
+	_xp_bar.value = _xp_bar.max_value if p.max else p.xp
+
+
+## "Player level 12 · prestige 0", the XP ("4,210 / 6,620 XP") and any rested time.
+func _level_tip() -> String:
+	var p := Progress.player_bar()
+	var lines := ["Player level %d · prestige %d" % [p.level, Progress.prestige]]
+	if not p.max:
+		lines.append("%s / %s XP" % [_n(p.xp), _n(p.need)])
+	elif Progress.can_prestige():
+		lines.append("Level 50! You can prestige from your profile (P)")
+	else:
+		lines.append("Max prestige")
+	var r := Progress.rested_now()
+	if r > 0.0:
+		lines.append("Rested: %s of double skill XP" % _duration(r))
+	lines.append("TEST: saved on this computer")
+	return "\n".join(lines)
+
+
+static func _n(v: int) -> String:
+	return AccountPanel.format_coins(v)     # 4,210
+
+
+static func _duration(seconds: float) -> String:
+	var m := int(ceil(seconds / 60.0))
+	return "%dh %dm" % [m / 60, m % 60] if m >= 60 else "%dm" % m
+
+
+## Skill XP comes as it is gained; one line per skill a frame, so a gather and its rare drop add up.
+func _on_xp(skill: String, amount: int) -> void:
+	if _xp_pending.is_empty():
+		_flush_xp.call_deferred()
+	_xp_pending[skill] = int(_xp_pending.get(skill, 0)) + amount
+
+
+func _flush_xp() -> void:
+	for skill in _xp_pending:
+		var row := HBoxContainer.new()
+		row.alignment = BoxContainer.ALIGNMENT_CENTER
+		row.add_theme_constant_override("separation", 6)
+		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		row.add_child(_outlined("+%s %s XP" % [_n(_xp_pending[skill]), GameData.SKILLS[skill].label], Color.WHITE, 15))
+		if Progress.last_rested:
+			row.add_child(_outlined("rested x2", UIKit.GOOD, 13))
+		_xp_box.add_child(row)
+		var shown := _xp_box.get_children().filter(func(c): return not c.is_queued_for_deletion())
+		for i in shown.size() - 3:          # the newest three
+			shown[i].queue_free()
+		var tw := row.create_tween()
+		tw.tween_interval(XP_TIME - 0.6)
+		tw.tween_property(row, "modulate:a", 0.0, 0.6)
+		tw.tween_callback(row.queue_free)
+	_xp_pending.clear()
+
+
+func _outlined(text: String, color: Color, size: int) -> Label:
+	var l := UIKit.label(text, color, size)
+	l.add_theme_color_override("font_outline_color", UIKit.OUTLINE)
+	l.add_theme_constant_override("outline_size", 5)
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return l
+
+
+## Level-ups: several in one go (a big first craft, a rare drop) make one toast per skill, at the highest
+## level, listing every recipe they unlocked.
+func _queue_level(skill: String, level: int) -> void:
+	if _levels_pending.is_empty():
+		_flush_levels.call_deferred()
+	var e: Dictionary = _levels_pending.get(skill, {level = 0, recipes = []})
+	e.level = maxi(e.level, level)
+	if skill != "":
+		var t := GameData.recipe_at(skill, level)
+		if not t.is_empty():
+			e.recipes.append(t)
+	_levels_pending[skill] = e
+
+
+func _flush_levels() -> void:
+	var player := false
+	for skill in _levels_pending:
+		var e: Dictionary = _levels_pending[skill]
+		if skill == "":
+			player = true
+			if e.level >= Progress.MAX_PLAYER:
+				_toast("Level %d!" % e.level, "You can prestige from your profile (P)" if Progress.can_prestige() else "Max prestige: the end of the track", true)
+			else:
+				_toast("Level %d" % e.level, "Player level up", true)
+			continue
+		var lines := []
+		for t in e.recipes:
+			var station: String = GameData.PARTS_OF.get(t.kind, {}).get("station", "workbench")
+			lines.append("New recipe at the %s: %s" % [GameData.STATIONS[station].label, t.label])
+		_toast("%s level %d" % [GameData.SKILLS[skill].label, e.level], "\n".join(lines), false)
+	_levels_pending.clear()
+	_sounds["player" if player else "skill"].play()
+
+
+func _on_prestiged(n: int) -> void:
+	_toast("Prestige %d!" % n, "Your player level starts again at 1. Skills, items and looks are kept.", true)
+	_sounds.player.play()
+
+
+## A toast at the top centre: a heading and an optional line under it. It fades in, stays, fades out;
+## the newest three stay on screen.
+func _toast(head: String, sub: String, big: bool) -> void:
+	var panel := PanelContainer.new()
+	panel.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	panel.add_theme_stylebox_override("panel", UIKit.panel(UIKit.BG, UIKit.RARE if big else UIKit.GOLD, 14.0, true))
+	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 2)
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.add_child(v)
+	var h := _outlined(head, UIKit.RARE if big else Color.WHITE, 26 if big else 19)
+	h.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(h)
+	if sub != "":
+		var s := UIKit.label(sub, UIKit.MUTED, 14)
+		s.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		s.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		v.add_child(s)
+	_toasts.add_child(panel)
+	var shown := _toasts.get_children().filter(func(c): return not c.is_queued_for_deletion())
+	for i in shown.size() - 3:
+		shown[i].queue_free()
+	panel.modulate.a = 0.0
+	var tw := panel.create_tween()
+	tw.tween_property(panel, "modulate:a", 1.0, 0.25)
+	tw.tween_interval(TOAST_TIME)
+	tw.tween_property(panel, "modulate:a", 0.0, 0.6)
+	tw.tween_callback(panel.queue_free)
 
 
 # --- the tool bar --------------------------------------------------------------------------

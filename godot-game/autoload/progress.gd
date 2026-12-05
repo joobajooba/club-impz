@@ -45,6 +45,7 @@ var prestige := 0
 var first_crafts := {}             # tool id -> true: the first-craft XP was paid (D-143)
 var rested := 0.0                  # seconds of rested time banked (D-141)
 var last_gather := 0               # unix time of the last gather, 0 = never
+var last_rested := false           # the last gather was doubled by rested time (the HUD's XP drop says so; not saved)
 
 static var _skill_table: Array = []    # _skill_table[L] = total XP to reach level L (index 0 unused)
 static var _player_table: Array = []
@@ -100,6 +101,25 @@ func skill_level(skill: String) -> int:
 func player_level() -> int:
 	_build_tables()
 	return level_for(player_xp, _player_table)
+
+
+## For the bars (section 6): the level, the XP into it and the XP it spans (`need`). At the top level
+## `max` is true, `need` is 0 and `xp` is the total.
+func skill_bar(skill: String) -> Dictionary:
+	var total := int(skill_xp.get(skill, 0))
+	var level := skill_level(skill)
+	if level >= MAX_SKILL:
+		return {level = level, xp = total, need = 0, max = true}
+	var from := skill_xp_for(level)
+	return {level = level, xp = total - from, need = skill_xp_for(level + 1) - from, max = false}
+
+
+func player_bar() -> Dictionary:
+	var level := player_level()
+	if level >= MAX_PLAYER:
+		return {level = level, xp = player_xp, need = 0, max = true}
+	var from := player_xp_for(level)
+	return {level = level, xp = player_xp - from, need = player_xp_for(level + 1) - from, max = false}
 
 
 ## The five skill levels added up, 5 to 500 (section 4).
@@ -167,7 +187,8 @@ func add_gather(skill: String, item_id: String, seconds: float, rare_id := "", n
 	rested = rested_now(now, seconds)
 	last_gather = now
 	var mult := 1.0
-	if rested > 0.0:
+	last_rested = rested > 0.0
+	if last_rested:
 		mult *= 2.0
 		rested = maxf(0.0, rested - seconds)
 	if is_holder():

@@ -11,9 +11,12 @@ extends CanvasLayer
 ## Skill Tree button that opens that skill's tree in a popup, J00BA 2026-11-14), Trophies, Collection (the pictures of the Impz in the linked wallet, J00BA) and Information.
 ##
 ## Real today: the username, joined date, Imp Coins and wallet (AccountPanel), the worn look and the traits the player
-## can use (Look), the Impz in the wallet (impz.club), the skill names (GameData.SKILLS). Everything else (player level,
-## prestige, skill XP and trees, trophies, titles, emblems, prestige badges) is not built: debug builds show the TEST
-## values of data/profile_test.json with a "TEST data" tag in the title bar, release builds show "Not built yet".
+## can use (Look), the Impz in the wallet (impz.club), the skill names (GameData.SKILLS). The player level, prestige,
+## skill XP, total level and lifetime player XP come from Progress (TEST: saved on this computer until the server
+## grants XP, xp_system.md section 7); the Stats tab shows them, with a Prestige button at level 50 (section 5.2,
+## clicked twice to confirm). Everything else (skill tree buffs, trophies, titles, emblems, prestige badges) is not
+## built: debug builds show the TEST values of data/profile_test.json with a "TEST data" tag in the title bar,
+## release builds show "Not built yet".
 ##
 ## Everything is drawn from one profile dictionary and an is_self flag (show_profile), so the same window can show
 ## another player's card (Proposed, game_menus.md section 3). Getting their profile from the server is not built:
@@ -55,6 +58,7 @@ var spin := true
 
 var _test := {}                         # data/profile_test.json, debug builds only
 var _picker := ""                       # "", "title" or "emblem"
+var _prestige_armed := false            # the Prestige button was clicked once: the next click prestiges
 var _detail := {}                       # per tab: the text under the line (selected node / trophy)
 var _panel: PanelContainer
 var _test_tag: Label
@@ -92,6 +96,7 @@ func _ready() -> void:
 	Look.changed.connect(_on_look_changed)
 	Look.wallet_changed.connect(func(): _refresh_if_open())
 	Save.profile_changed.connect(func(): _refresh_if_open())
+	Progress.changed.connect(func(): _refresh_if_open())
 	if ProfileUI.account:
 		ProfileUI.account.changed.connect(func(): _refresh_if_open())
 
@@ -110,6 +115,7 @@ func show_profile(p: Dictionary, self_view: bool) -> void:
 	profile = p
 	is_self = self_view
 	_picker = ""
+	_prestige_armed = false
 	visible = true
 	_refresh()
 	_rebuild_preview()
@@ -203,17 +209,21 @@ func _process(delta: float) -> void:
 
 # --- the profile data ------------------------------------------------------------------------
 
-## The player's own profile. Keys: name, level and prestige (-1 = not built), look, title, emblem, skills
-## ({skill: {level, xp, need}}, empty = not built), earned (trophy ids), joined, coins, wallet, imps, tiers.
+## The player's own profile. Keys: name, level and prestige (-1 = not built), player ({level, xp, need, max}: the
+## player XP bar), total (total level) and lifetime (lifetime player XP), look, title, emblem, skills ({skill:
+## {level, xp, need, max}}, empty = not built), earned (trophy ids), joined, coins, wallet, imps, tiers.
 func _self_profile() -> Dictionary:
 	var acct = ProfileUI.account
-	var player: Dictionary = _test.get("player", {})
+	var skills := {}
+	for key in SKILL_ORDER:
+		skills[key] = Progress.skill_bar(key)
 	return {
 		name = acct.saved_name() if acct else "",
-		level = int(player.get("level", -1)), prestige = int(player.get("prestige", -1)),
+		level = Progress.player_level(), prestige = Progress.prestige,
+		player = Progress.player_bar(), total = Progress.total_level(), lifetime = Progress.lifetime_player_xp,
 		look = Look.shown(),
 		title = Save.profile.title, emblem = Save.profile.emblem,
-		skills = _test.get("skills", {}),
+		skills = skills,
 		earned = _test.get("trophies", []).filter(func(t): return t.get("earned", false)).map(func(t): return t.id),
 		joined = acct.joined() if acct else "",
 		coins = acct.coin_balance() if acct and acct.wallet != "" else -1.0,
@@ -288,6 +298,7 @@ func _on_look_changed() -> void:
 func _set_tab(key: String) -> void:
 	tab = key
 	_picker = ""
+	_prestige_armed = false
 	_refresh()
 
 
@@ -387,7 +398,25 @@ func _render_stats() -> void:
 	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	list.add_theme_constant_override("separation", 8)
 	_content.add_child(list)
-	list.add_child(UIKit.label("Skill Levels", Color.WHITE, 18))
+	if profile.has("player"):
+		_player_block(list)
+		list.add_child(UIKit.divider())
+	var head := HBoxContainer.new()
+	list.add_child(head)
+	head.add_child(UIKit.label("Skill Levels", Color.WHITE, 18))
+	head.add_child(UIKit.spacer())
+	if is_self:
+		var test := UIKit.label("TEST: saved on this computer", UIKit.SHORT, 12)
+		test.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		test.tooltip_text = "XP is kept on this computer until the server grants it"
+		test.mouse_filter = Control.MOUSE_FILTER_PASS
+		head.add_child(test)
+	if profile.has("total"):
+		var total := UIKit.label("Total level %d" % int(profile.total), UIKit.RARE, 15)
+		total.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		total.tooltip_text = "The five skill levels added up (5 to 500)"
+		total.mouse_filter = Control.MOUSE_FILTER_PASS
+		head.add_child(total)
 	var skills: Dictionary = profile.get("skills", {})
 	for key in SKILL_ORDER:
 		var line := HBoxContainer.new()
@@ -400,6 +429,87 @@ func _render_stats() -> void:
 		tree.custom_minimum_size = Vector2(130, MIN_TAP)
 		tree.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		line.add_child(tree)
+
+
+## The player level (xp_system.md sections 5 and 6): the prestige icon, the level and its XP bar, the lifetime
+## player XP, any rested time, and at level 50 the Prestige button (clicked twice: it can't be undone).
+func _player_block(list: VBoxContainer) -> void:
+	var p: Dictionary = profile.player
+	var prestige := int(profile.get("prestige", 0))
+	var top := HBoxContainer.new()
+	top.add_theme_constant_override("separation", 10)
+	list.add_child(top)
+	var tex := load("res://sprites/items/prestige_%d.png" % clampi(prestige, 0, 5)) as Texture2D
+	if tex:
+		top.add_child(UIKit.icon(tex, 32))
+	var lv := UIKit.label("Level %d" % int(p.level), UIKit.RARE, 18)
+	lv.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	top.add_child(lv)
+	var bar := ProgressBar.new()
+	bar.custom_minimum_size = Vector2(0, 12)
+	bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	bar.show_percentage = false
+	bar.max_value = maxf(1.0, float(p.need))
+	bar.value = bar.max_value if p.max else float(p.xp)
+	bar.add_theme_stylebox_override("background", UIKit.bar_track())
+	bar.add_theme_stylebox_override("fill", UIKit.bar(UIKit.RARE))
+	top.add_child(bar)
+	var xp := UIKit.label("Max level" if p.max else "%s / %s XP" % [_n(p.xp), _n(p.need)], UIKit.MUTED, 13)
+	xp.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	top.add_child(xp)
+
+	# one row, the same height armed or not, so the window doesn't jump
+	var under := HBoxContainer.new()
+	under.add_theme_constant_override("separation", 14)
+	under.custom_minimum_size.y = MIN_TAP
+	list.add_child(under)
+	var armed := is_self and _prestige_armed and Progress.can_prestige()
+	if armed:
+		var warn := UIKit.label("Level 1 again, for prestige icon %d. Skills, items and looks are kept." % (prestige + 1), UIKit.SHORT, 13)
+		warn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		under.add_child(warn)
+	else:
+		var life := UIKit.label("Prestige %d · lifetime player XP %s" % [prestige, _n(profile.get("lifetime", 0))], UIKit.MUTED, 13)
+		life.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		under.add_child(life)
+		var r := Progress.rested_now() if is_self else 0.0
+		if r > 0.0:
+			var rl := UIKit.label("Rested %s: double skill XP" % _duration(r), UIKit.GOOD, 13)
+			rl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			rl.tooltip_text = "10 minutes banked for every hour away, up to 2 hours (a pause of 10 minutes or more counts)"
+			rl.mouse_filter = Control.MOUSE_FILTER_PASS
+			under.add_child(rl)
+	under.add_child(UIKit.spacer())
+	if not is_self or not p.max:
+		return
+	if not Progress.can_prestige():
+		var mx := UIKit.label("Max prestige", UIKit.RARE, 14)
+		mx.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		under.add_child(mx)
+		return
+	var b := UIKit.button("Click again to prestige" if armed else "Prestige", true, _on_prestige)
+	b.custom_minimum_size = Vector2(0 if armed else 130, MIN_TAP)
+	b.tooltip_text = "Your player level goes back to 1 for prestige icon %d and its badge. Skills, items and looks are kept. It can't be undone." % (prestige + 1)
+	under.add_child(b)
+
+
+func _on_prestige() -> void:
+	if not _prestige_armed:
+		_prestige_armed = true
+		_refresh()
+		return
+	_prestige_armed = false
+	Progress.do_prestige()                 # Progress.changed refreshes the window
+
+
+static func _n(v: int) -> String:
+	return AccountPanel.format_coins(v)     # 4,210
+
+
+static func _duration(seconds: float) -> String:
+	var m := int(ceil(seconds / 60.0))
+	return "%dh %dm" % [m / 60, m % 60] if m >= 60 else "%dm" % m
 
 
 # --- the skill tree popup --------------------------------------------------------------------
@@ -573,15 +683,20 @@ func _skill_row(key: String, s: Dictionary) -> Button:
 	top.add_child(UIKit.spacer())
 	var built := not s.is_empty()
 	top.add_child(UIKit.label(str(int(s.level)) if built else NOT_BUILT, UIKit.RARE if built else UIKit.MUTED, 15 if built else 12))
+	var top_level: bool = s.get("max", false)
 	var bar := ProgressBar.new()
 	bar.custom_minimum_size = Vector2(0, 12)
 	bar.show_percentage = false
 	bar.max_value = maxf(1.0, float(s.get("need", 1)))
-	bar.value = float(s.get("xp", 0))
+	bar.value = bar.max_value if top_level else float(s.get("xp", 0))
 	bar.add_theme_stylebox_override("background", UIKit.bar_track())
 	bar.add_theme_stylebox_override("fill", UIKit.bar(Color.WHITE))
 	box.add_child(bar)
-	var xp := "%d / %d XP · %d to level %d" % [int(s.xp), int(s.need), int(s.need) - int(s.xp), int(s.level) + 1] if built else "XP: " + NOT_BUILT
+	var xp := "XP: " + NOT_BUILT
+	if built and top_level:
+		xp = "%s XP · max level" % _n(s.xp)
+	elif built:
+		xp = "%s / %s XP · %s to level %d" % [_n(s.xp), _n(s.need), _n(int(s.need) - int(s.xp)), int(s.level) + 1]
 	b.tooltip_text = "%s\n%s" % [GameData.SKILLS[key].label, xp]
 	if selected:
 		box.add_child(UIKit.label(xp, UIKit.MUTED, 12))         # click shows what hover shows (section 4.5)
@@ -755,6 +870,8 @@ func _render_information() -> void:
 		["Username", profile.get("name", "") if profile.get("name", "") != "" else "No username yet"],
 		["Player level", str(level) if level >= 0 else NOT_BUILT],
 		["Prestige", str(profile.get("prestige", -1)) if level >= 0 else NOT_BUILT],
+		["Total level", str(profile.total) if profile.has("total") else NOT_BUILT],
+		["Lifetime player XP", _n(profile.lifetime) if profile.has("lifetime") else NOT_BUILT],
 		["Joined", profile.get("joined", "") if profile.get("joined", "") != "" else "-"],
 		["Imp Coins", AccountPanel.format_coins(coins) if coins >= 0.0 else "Connect a wallet"],
 		["Wallet", _short(wallet) if wallet != "" else "Not connected"],
