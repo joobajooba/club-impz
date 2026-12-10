@@ -643,10 +643,6 @@ def samurai():
         p.b(f'fuchi_{nm}', -3, 26, 3, 28, *zi, dsilver())
         p.b(f'hilt_{nm}', -2.5, 28, 2.5, 45, *zi, hilt)
         p.b(f'cap_{nm}', -3, 45, 3, 48, *zz, dsilver(gem=1.1))
-    # a leather strap across both scabbards, its ends on the back, and a dark silver buckle (2026-12-10)
-    strap = Prop(t, (0, 44), 0)
-    strap.b('strap', -9, -11, 9, -8, -29.5, -19.5, cord)
-    strap.b('buckle', -2, -11.5, 2, -7.5, -30, -29.5, dsilver())
     press_to_back(t)        # it hung about 9 units behind the back (J00BA 2026-12-10)
     t.save()
 
@@ -875,10 +871,6 @@ def scythe():
     t.box('blade', (x0, y0, -18.5), (x1, y1, -17.5), blade_shader, faces=('north', 'south'), solid=False)
     for i in range(n - 3):
         seg_off(t, f'spine_{i + 1}', pts[i], pts[i + 1], 0, 1, -19.5, -16.5, steel_shader(cube_tone=-.08, stops=DARK), extra=1)
-    # two leather straps holding the snath to the back, each with a steel buckle (2026-12-10)
-    for i, v0 in enumerate((30, 60)):
-        p.b(f'strap_{i + 1}', -7, v0, 7, v0 + 3, -19.5, -15.5, grip)
-        p.b(f'strap_buckle_{i + 1}', -1.5, v0 - .5, 1.5, v0 + 3.5, -20, -19.5, fitting_shader(band=False))
     press_to_back(t)
     t.save()
 
