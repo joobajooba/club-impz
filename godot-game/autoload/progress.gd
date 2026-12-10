@@ -5,7 +5,7 @@ extends Node
 ## resource (sections 4 to 8: a gem, sap, seed, pearl or trophy gives double its raw item's XP), player XP
 ## (D-121: 1 per second the gather took, the same again for the rare drop, 10% of the base gather seconds
 ## when processing, 500 x the tool's place in its tree for a first craft, D-143), the holder bonus (D-122:
-## +5% skill XP while the wallet holds an Imp) and rested XP (D-141: 10 minutes banked per hour away, up to
+## +5% skill XP while the wallet holds an Imp, plus D-149's Impz buffs: up to +15% more at 100 Impz) and rested XP (D-141: 10 minutes banked per hour away, up to
 ## 2 hours, double skill XP while it lasts). The player curve and prestige (sections 5.1, 5.2) are Proposed.
 ##
 ## TEST: saved in user://save.json by Save until the server grants XP (xp_system.md section 7). Only XP is
@@ -193,6 +193,7 @@ func add_gather(skill: String, item_id: String, seconds: float, rare_id := "", n
 		rested = maxf(0.0, rested - seconds)
 	if is_holder():
 		mult *= HOLDER_BONUS
+		mult *= HolderBuffs.xp_mult()                # D-149: +3.75% per 30 Impz step, on top of the +5%
 	var secs := maxi(0, int(round(seconds)))
 	for id in [item_id, rare_id]:
 		if id == "":
