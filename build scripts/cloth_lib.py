@@ -148,9 +148,10 @@ class Cloth:
         """A bone of this trait's own inside the body bone, so the piece can move: a wing flaps about its pivot."""
         self.subs[sub] = [float(v) for v in pivot]
 
-    def box(self, name, fr, to, shader, bone='Chest', rot=None, origin=None, faces=ALL_FACES, solid=True, sub=None):
+    def box(self, name, fr, to, shader, bone='Chest', rot=None, origin=None, faces=ALL_FACES, solid=True, sub=None, ppu=None):
+        """ppu: paint this piece finer than the rest of the trait (the Battle Armour pads, J00BA 2026-12-10)."""
         assert not any(c['name'] == name for c in self.cubes), name
-        self.cubes.append(dict(name=name, fr=[float(v) for v in fr], to=[float(v) for v in to], shader=shader, rot=rot, origin=origin, faces=list(faces), solid=solid, bone=bone, sub=sub))
+        self.cubes.append(dict(name=name, fr=[float(v) for v in fr], to=[float(v) for v in to], shader=shader, rot=rot, origin=origin, faces=list(faces), solid=solid, bone=bone, sub=sub, ppu=ppu))
 
     def mirror(self, name, fr, to, shader, rot=None, origin=None, **kw):
         """Same cube on +X (_l) and -X (_r)."""
@@ -198,13 +199,14 @@ class Cloth:
         for i, c in enumerate(self.cubes):
             size = [b - a for a, b in zip(c['fr'], c['to'])]
             # half-unit pieces are fine at 2 px per unit: every face must still be whole texels
-            assert all(abs(s * self.PPU - round(s * self.PPU)) < 1e-6 and s > 0 for s in size), (self.name, c['name'], size)
+            ppu = c.get('ppu') or self.PPU
+            assert all(abs(s * ppu - round(s * ppu)) < 1e-6 and s > 0 for s in size), (self.name, c['name'], size)
             c['size'] = [round(s, 5) for s in size]
             M = self._m(c)
             R = M[:3, :3]
             for fn in c['faces']:
                 a, b = FACE_SIZE[fn]
-                w, h = int(round(c['size'][a] * self.PPU)), int(round(c['size'][b] * self.PPU))
+                w, h = int(round(c['size'][a] * ppu)), int(round(c['size'][b] * ppu))
                 tl, tr, bl, n = face_corners(c['fr'], c['to'])[fn]
                 tl, tr, bl = [np.array(p, float) for p in (tl, tr, bl)]
                 yy, xx = np.mgrid[0:h, 0:w]
@@ -220,7 +222,7 @@ class Cloth:
                     for sb in (-.45, 0, .45):
                         hidden &= self._inside(P + N * .06 + sa * du + sb * dv, i)
                 al = np.where(hidden, 0, al)
-                keys = np.round(P * 2 * self.PPU).astype(int)
+                keys = np.round(P * 2 * ppu).astype(int)
                 wn = R @ np.array(n, float)
                 # a duplicate only if truly coplanar: same direction and same plane
                 nk = tuple(np.round(wn, 2)) + (round(float(P[0, 0] @ wn), 2),)

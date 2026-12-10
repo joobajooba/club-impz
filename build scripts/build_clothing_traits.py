@@ -102,7 +102,7 @@ def tee(t, cols, decals=(), hem=28.5):
     body = S(cols, **TORSO, base=.58, gain=.42, mods=[fall(28, 40, .12), folds(28, 40, .07)], decals=list(decals))
     top(t, body, hem=hem)
     short(t, S(cols, base=.6, gain=.36, mods=[folds(46, 58, .06, .9)]))
-    band = S(cols, base=.56, gain=.36, decals=[seam(cols, .25)])
+    band = S(cols, base=.56, gain=.36)        # plain bands, no dashed stitching (J00BA 2026-12-10)
     hem_band(t, band, hem, g=1, h=2)
     cuffs(t, band, 'arm', g=1, h=2.5)
     collar(t, S(cols, base=.42, gain=.3, mods=[ribbed(1, .1)]), g=1, h=2.5)
@@ -607,19 +607,34 @@ def bevel(amt=.12, w=.5):
     return lambda P, N, t: t + amt * (edge_dist() < w)
 
 
-def arc(t, name, start, angles, seg, th, depth, sh, z0=0., bone='Chest', taper=(0, 0)):
+def arc(t, name, start, angles, seg, th, depth, sh, z0=0., bone='Chest', taper=(0, 0), rim=None, ppu=None, q=.5):
     """A curved plate as a chain of boxes in the front (XY) plane, starting at start (x, y) on the Imp's left (+X),
-    each seg long and turned by its angle (degrees, up from horizontal). Mirrored to the right. Returns the tip."""
+    each seg long and turned by its angle (degrees, up from horizontal). Mirrored to the right. Returns the tip.
+    rim: a shader for raised strips along the plate's front and back edges. q: the size step the boxes snap to."""
+    snap = lambda v: max(q, round(v / q) * q)
     x, y = start
     for i, a in enumerate(angles):
-        th_i = max(.5, th - taper[0] * i)
-        d_i = max(1., depth - taper[1] * i)
-        fr = (x - .5, y - th_i / 2, z0 - d_i / 2)
-        to = (x - .5 + seg + .5, y + th_i / 2, z0 + d_i / 2)
-        t.mirror(f'{name}_{i + 1}', fr, to, sh, rot=(0, 0, a), origin=(x, y, z0), bone=bone)
+        th_i = snap(th - taper[0] * i)
+        d_i = snap(depth - taper[1] * i)
+        L = seg + q
+        fr = (x - q, y - th_i / 2, z0 - d_i / 2)
+        to = (x - q + L, y + th_i / 2, z0 + d_i / 2)
+        t.mirror(f'{name}_{i + 1}', fr, to, sh, rot=(0, 0, a), origin=(x, y, z0), bone=bone, ppu=ppu)
+        if rim:
+            # a slim raised lip along the top of the front and back edges, so the white face still shows below it
+            for side, zz in (('f', z0 + d_i / 2 - .25), ('b', z0 - d_i / 2 - .5)):
+                t.mirror(f'{name}_rim{side}_{i + 1}', (x - q, y + th_i / 2 - .75, zz), (x - q + L, y + th_i / 2 + .25, zz + .75), rim, rot=(0, 0, a), origin=(x, y, z0), bone=bone, ppu=ppu)
         r = math.radians(a)
         x, y = x + seg * math.cos(r), y + seg * math.sin(r)
     return x, y
+
+
+def smooth(angles):
+    """Twice as many angles, the new ones half way between, so a curve has double the segments."""
+    out = []
+    for a, b in zip(angles, angles[1:] + [angles[-1] + (angles[-1] - angles[-2])]):
+        out += [a, (a + b) / 2]
+    return out
 
 
 def battle_armour():
@@ -664,10 +679,29 @@ def battle_armour():
     pad_line = lambda P, N: np.zeros(P.shape[:-1], bool)
     pad = S(w, base=.62, gain=.34, decals=[(pad_rim, g, lit), (pad_line, g, .5)], per_cube=True, **metal)
     pad2 = S(w, base=.48, gain=.34, decals=[(pad_rim, g, lit), (pad_line, g, .4)], per_cube=True, **metal)
-    # slightly shorter pads (J00BA 2026-12-10): 5 units a segment, was 6
-    tip = arc(t, 'pad', (10.5, 63), (6, 12, 20, 30, 42), 5, 4.5, 18, pad, z0=-1, taper=(.5, -1.5))
-    arc(t, 'pad_under', (11.5, 59), (0, 8, 17, 28), 4.5, 3.5, 16, pad2, z0=-1, taper=(.5, -1.5))
-    t.mirror('pad_tip', (tip[0] - 3, tip[1] - 1.5, -13), (tip[0] + .5, tip[1] + 1.5, 11), S(g, base=.62, gain=.3, per_cube=True, **metal), rot=(0, 0, 42), origin=(tip[0] - 1, tip[1], -1))
+    # Double detail on the pads (J00BA 2026-12-10): 4 px per unit, twice the segments at half the length for a
+    # smoother curve, raised gold rims along both edges, and an engraved gold line with a dark groove down the top.
+    def inlay(P, N):
+        n, p, fr, to = LOC['n'], LOC['p'], LOC['fr'], LOC['to']
+        if abs(n[1]) < .5:
+            return np.zeros(p.shape[:-1], bool)
+        zc = (fr[2] + to[2]) / 2
+        return np.abs(p[..., 2] - zc) < .5
+    def groove(P, N):
+        n, p, fr, to = LOC['n'], LOC['p'], LOC['fr'], LOC['to']
+        if abs(n[1]) < .5:
+            return np.zeros(p.shape[:-1], bool)
+        zc = (fr[2] + to[2]) / 2
+        return (np.abs(p[..., 2] - zc) >= .5) & (np.abs(p[..., 2] - zc) < .75)
+    # one smooth form for the whole pad, so the segments shade as a single curved plate with no seams
+    PAD = dict(c=(0, 64, -1), r=(34, 12, 14))
+    def pad_face(base):
+        return S(w, **PAD, base=base, gain=.34, decals=[(groove, w[:3], .35), (inlay, g, lit)], fabric=0)
+    pad2 = S(w, **PAD, base=.48, gain=.34, fabric=0)
+    rim_sh = S(g, **PAD, base=.62, gain=.3, fabric=0)
+    tip = arc(t, 'pad', (10.5, 63), smooth([6, 12, 20, 30, 42]), 2.5, 4.5, 18, pad_face(.62), z0=-1, taper=(.25, -.75), rim=rim_sh, ppu=4, q=.25)
+    arc(t, 'pad_under', (11.5, 59), smooth([0, 8, 17, 28]), 2.25, 3.5, 16, pad2, z0=-1, taper=(.25, -.75), ppu=4, q=.25)
+    t.mirror('pad_tip', (tip[0] - 3, tip[1] - 1.75, -13.5), (tip[0] + .5, tip[1] + 1.75, 11.5), S(g, base=.62, gain=.3, decals=[(lambda P, N: edge_dist() < .25, g[2:], .75)], per_cube=True, **metal), rot=(0, 0, 47), origin=(tip[0] - 1, tip[1], -1), ppu=4)
     stud = S(g, base=.72, gain=.24, per_cube=True, fabric=0)
     for k, z in enumerate((-6, 4)):
         t.mirror(f'rivet_{k + 1}', (14, 64, z - 1), (15.5, 65.5, z + 1), stud, rot=(0, 0, 10), origin=(14, 64, z))
