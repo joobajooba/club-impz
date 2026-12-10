@@ -2,6 +2,11 @@ extends Node3D
 ## Clean block-out placeholders in the right size and colour, each used by its own scene so the real Blockbench
 ## model can replace it later (docs/world_build_notes.md lists them all). Built from boxes, cylinders and cones,
 ## with simple box colliders for the solid parts.
+##
+## Blockbench landmarks (the user, 2026-12-10): a kind with a model in assets/models/landmarks/<kind>.glb (built by
+## "build scripts/build_landmarks.py" to the block-out's size) shows that model instead. The block-out still runs
+## for its colliders, then its boxes and cylinders are dropped. The waterfall rocks keep their placement on the
+## ground and swap each box for a Blockbench boulder stretched to its size.
 
 @export_enum("castle", "market_stall", "smelter", "workbench", "anvil", "stone_arch", "stone_ruin",
 	"ice_spire", "frozen_waterfall", "hollow_tree", "dreadstone_pit", "log_bridge", "obsidian_vent",
@@ -14,7 +19,15 @@ const ROOF := Color("#3c6a6a")
 const WOOD := Color("#7a5232")
 const WOOD_DARK := Color("#4e3220")
 
+const LANDMARK := "res://assets/models/landmarks/%s.glb"
+## Blockbench units x scale / 16 = metres (build_landmarks.py SCALE).
+const LANDMARK_SCALE := {"stone_arch": 4.0, "stone_ruin": 2.0, "ice_spire": 4.0, "frozen_waterfall": 2.0,
+	"hollow_tree": 4.0, "dreadstone_pit": 2.0, "log_bridge": 2.0, "obsidian_vent": 2.0, "sunken_ruins": 2.0,
+	"giant_stone_peak_cairn": 1.0}
+const BOULDER := "res://assets/models/landmarks/boulder_%s.glb"   # 1 m boulders: light, dark, moss
+
 var body: StaticBody3D
+var _boulders := false           # the waterfall rocks use Blockbench boulders
 ## World terrain height (x, z) -> y, set by resource_landmarks.gd before the placeholder enters the tree; kinds that
 ## sit each piece on uneven ground use it (waterfall_rocks). Unset (editor preview): flat ground at the origin.
 var ground: Callable
@@ -25,8 +38,41 @@ func _ready() -> void:
 	body.name = "collision"
 	body.collision_layer = 4
 	add_child(body)
+	var model_path := LANDMARK % kind
+	var has_model := LANDMARK_SCALE.has(kind) and ResourceLoader.exists(model_path)
+	_boulders = kind == "waterfall_rocks" and ResourceLoader.exists(BOULDER % "light")
 	call("_build_" + kind)
-	MeshMerge.merge_children(self)  # one or two draw calls per placeholder
+	if has_model or _boulders:
+		for c in get_children():                       # keep the colliders, drop the block-out's boxes
+			if c is MeshInstance3D:
+				remove_child(c)
+				c.queue_free()
+	if has_model:
+		var model := (load(model_path) as PackedScene).instantiate() as Node3D
+		model.name = "model"
+		model.scale = Vector3.ONE * float(LANDMARK_SCALE[kind])
+		add_child(model)
+	else:
+		MeshMerge.merge_children(self)  # one or two draw calls per placeholder
+
+
+## A collider with no mesh (pos = centre of the bottom face).
+func collider(size: Vector3, pos: Vector3, rot_y := 0.0) -> void:
+	var cs := CollisionShape3D.new()
+	var sh := BoxShape3D.new()
+	sh.size = size
+	cs.shape = sh
+	cs.position = pos + Vector3(0, size.y / 2.0, 0)
+	cs.rotation.y = rot_y
+	body.add_child(cs)
+
+
+## The waterfall rocks: a Blockbench boulder stretched to a block-out box's size and turned like it.
+func _boulder(mi: MeshInstance3D, size: Vector3, which: String) -> void:
+	var b := (load(BOULDER % which) as PackedScene).instantiate() as Node3D
+	var basis := mi.basis
+	b.transform = Transform3D(basis.scaled_local(size), mi.position - basis.y * size.y / 2.0)
+	add_child(b)
 
 
 func box(size: Vector3, pos: Vector3, col: Color, collide := true, rot_y := 0.0, emissive := 0.0) -> MeshInstance3D:
@@ -202,9 +248,11 @@ func _build_dreadstone_pit() -> void:
 
 
 func _build_log_bridge() -> void:
-	var trunk := cyl(0.7, 0.7, 18, Vector3(0, 0.9, 0), Color("#6a4a2a"), true, 8)
+	# the trunk lies along z; its collider was an 18 m upright cylinder in the middle of the bridge (fixed 2026-12-10)
+	var trunk := cyl(0.7, 0.7, 18, Vector3(0, 0.9, 0), Color("#6a4a2a"), false, 8)
 	trunk.rotation.x = PI / 2.0
 	trunk.position = Vector3(0, 0.9, 0)
+	collider(Vector3(1.4, 1.4, 18), Vector3(0, 0.2, 0))
 	box(Vector3(1.2, 0.3, 17.5), Vector3(0, 1.5, 0), Color("#7a5a3a"))
 
 
@@ -255,7 +303,9 @@ func _build_waterfall_rocks() -> void:
 		var rot := rng.randf_range(-0.4, 0.4)
 		var bottom := _ground_under(p, size, rot) - 0.1
 		size.y = maxf(0.3, _local_y(3.0 + 0.15) - bottom)  # tops just above the river (level 3)
-		box(size, Vector3(p.x, bottom, p.z), STONE_DARK, false, rot)
+		var stone := box(size, Vector3(p.x, bottom, p.z), STONE_DARK, false, rot)
+		if _boulders:
+			_boulder(stone, size, "dark")
 
 
 func _rock_params(rng: RandomNumberGenerator, n: int, s_range: Vector2, h_range: Vector2, spread: Vector2, moss_ok: bool) -> Array:
@@ -291,7 +341,9 @@ func _rock_cluster(centre: Vector3, rocks: Array, collide: bool, sink: float, si
 		var mi := box(size, Vector3(p.x, y, p.z), STONE if r.light else STONE_DARK, collide, rot)
 		mi.rotation.x = r.tilt.x
 		mi.rotation.z = r.tilt.y * side
-		if r.moss:
+		if _boulders:
+			_boulder(mi, size, "moss" if r.moss else ("light" if r.light else "dark"))
+		elif r.moss:
 			box(Vector3(size.x * 0.85, 0.12, size.z * 0.85), Vector3(p.x, y + size.y - 0.05, p.z), MOSS, false, rot)
 		prev = p
 		prev_top = y + size.y
