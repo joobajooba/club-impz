@@ -5,8 +5,10 @@ import base64, io, json, os, shutil, glob
 import numpy as np
 from PIL import Image
 
-SRC = 'C:/Users/lucas/blockbench_models/impz/'
-ASSETS = 'C:/Users/lucas/club-impz/godot-game/assets/'
+import sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from head_lib import ASSETS, MODELS_HOME
+SRC = MODELS_HOME + 'impz/'
 TYPES = ['head', 'back', 'clothing', 'eyes']
 
 for ty in TYPES:

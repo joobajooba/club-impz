@@ -5,10 +5,10 @@ import base64, copy, io, json, os, uuid
 import numpy as np
 from PIL import Image
 from render_bb import affine, face_corners
-from head_lib import S, ramp, hx, L_KEY, BODY, TEMPLATE, FACE_SIZE, ALL_FACES
+from head_lib import S, ramp, hx, L_KEY, BODY, TEMPLATE, FACE_SIZE, ALL_FACES, MODELS_HOME
 from fix_texture_bleed import pad_file
 
-OUT = 'C:/Users/lucas/blockbench_models/impz/clothing/'
+OUT = MODELS_HOME + 'impz/clothing/'
 GROUPS = {g['uuid']: g for g in BODY['groups']}
 ELS = {e['uuid']: e for e in BODY['elements']}
 BONE_M, BONE_PATH, BODY_SOLIDS, PART = {}, {}, [], {}
@@ -75,16 +75,17 @@ def bands(step, amt, y0=0.):
     return lambda P, N, t: t + amt * (((P[..., 1] - y0) % step) / step - .5)
 
 
-def bitmap(rows, cx, top, palette):
-    """Decals from ASCII art on the front faces, centred on cx, first row at world y = top."""
+def bitmap(rows, cx, top, palette, cell=1.):
+    """Decals from ASCII art on the front faces, centred on cx, first row at world y = top.
+    cell: units per art pixel; .5 draws the art at the 2 px per unit clothing density."""
     w = max(len(r) for r in rows)
-    x0 = int(round(cx - w / 2))
+    x0 = round((cx - w * cell / 2) / cell) * cell
     out = []
     grid = np.array([list(r.ljust(w, '.')) for r in rows])
     for ch, col in palette.items():
         def mask(P, N, ch=ch):
-            i = np.floor(top - P[..., 1]).astype(int)
-            j = np.floor(P[..., 0] - x0).astype(int)
+            i = np.floor((top - P[..., 1]) / cell + 1e-6).astype(int)
+            j = np.floor((P[..., 0] - x0) / cell + 1e-6).astype(int)
             ok = (i >= 0) & (i < grid.shape[0]) & (j >= 0) & (j < w) & (N[..., 2] > .5)
             r = np.zeros(ok.shape, bool)
             r[ok] = grid[i[ok], j[ok]] == ch
@@ -93,10 +94,52 @@ def bitmap(rows, cx, top, palette):
     return out
 
 
+def _uv(P, N):
+    """Flat 2D coordinates on a face: across (u) and up (v), in units."""
+    side = np.abs(N[..., 0]) > .5
+    top_ = np.abs(N[..., 1]) > .5
+    u = np.where(side, P[..., 2], P[..., 0])
+    v = np.where(top_, P[..., 2], P[..., 1])
+    return u, v
+
+
+def weave(amt=.035):
+    """Fine fabric weave at the 2 px per unit density: a soft, regular checker of half-unit texels (a pattern, not noise)."""
+    def m(P, N, t):
+        u, v = _uv(P, N)
+        a, b = np.floor(u * 2 + 1e-4), np.floor(v * 2 + 1e-4)
+        return t + amt * (((a + b) % 2) - .5)
+    return m
+
+
+def stitch(d0=.5, d1=1., every=1.):
+    """A dashed stitch line running d0..d1 units in from each side edge of a face."""
+    def mask(P, N):
+        e = edge_dist()
+        u, v = _uv(P, N)
+        dash = (np.floor((u + v) / every + 1e-4) % 2) < 1
+        return (e >= d0) & (e < d1) & dash & (np.abs(N[..., 1]) < .5)
+    return mask
+
+
+def ribbed(step=1., amt=.12, vertical=True):
+    """Knit ribbing for cuffs, collars and hems: light and dark stripes."""
+    def m(P, N, t):
+        u, v = _uv(P, N)
+        k = u if vertical else v
+        return t + amt * (((k / step) % 1) < .5) - amt / 2
+    return m
+
+
+def rim(w=.5):
+    """Texels within w units of a face edge (for a lit bevel or a painted edge)."""
+    return lambda P, N: edge_dist() < w
+
+
 class Cloth:
     KIND, FOLDER = 'clothing', OUT
     HIDE_IN_BODY = True   # cut texels buried in the torso; a prop seen on its own in Blockbench keeps them (the Scythe)
-    PPU = 1          # texels per unit; a prop can paint finer (the Scythe, J00BA 2026-11-15). UVs stay in texels.
+    PPU = 2          # texels per unit: 2, the game's density (D-053) and double the old 1 (clothing HD pass, 2026-12-10). UVs stay in texels.
 
     def __init__(self, name):
         self.name, self.cubes, self.subs = name, [], {}
@@ -154,13 +197,14 @@ class Cloth:
         reqs, seen = [], set()
         for i, c in enumerate(self.cubes):
             size = [b - a for a, b in zip(c['fr'], c['to'])]
-            assert all(abs(s - round(s)) < 1e-6 and s > 0 for s in size), (self.name, c['name'], size)
-            c['size'] = [int(round(s)) for s in size]
+            # half-unit pieces are fine at 2 px per unit: every face must still be whole texels
+            assert all(abs(s * self.PPU - round(s * self.PPU)) < 1e-6 and s > 0 for s in size), (self.name, c['name'], size)
+            c['size'] = [round(s, 5) for s in size]
             M = self._m(c)
             R = M[:3, :3]
             for fn in c['faces']:
                 a, b = FACE_SIZE[fn]
-                w, h = c['size'][a] * self.PPU, c['size'][b] * self.PPU
+                w, h = int(round(c['size'][a] * self.PPU)), int(round(c['size'][b] * self.PPU))
                 tl, tr, bl, n = face_corners(c['fr'], c['to'])[fn]
                 tl, tr, bl = [np.array(p, float) for p in (tl, tr, bl)]
                 yy, xx = np.mgrid[0:h, 0:w]

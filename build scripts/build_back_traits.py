@@ -8,7 +8,8 @@ from cloth_lib import *
 
 
 class Back(Cloth):
-    KIND, FOLDER = 'back', 'C:/Users/lucas/blockbench_models/impz/back/'
+    KIND, FOLDER = 'back', MODELS_HOME + 'impz/back/'
+    PPU = 1          # the Back traits keep their own density; the Clothing HD pass moved Cloth's default to 2
 
 
 def seg(t, name, A, B, w, z0, z1, sh, sub=None, **kw):
