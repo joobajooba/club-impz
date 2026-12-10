@@ -811,9 +811,7 @@ def scythe():
         p.b(f'grip_{i + 1}', -2, v0, 2, v0 + 14, -19.5, -15.5, grip)
         p.b(f'grip_ring_{i + 1}a', -2.5, v0 - 2, 2.5, v0, -20, -15, ring)
         p.b(f'grip_ring_{i + 1}b', -2.5, v0 + 14, 2.5, v0 + 16, -20, -15, ring)
-    for i, v0 in enumerate((32, 70)):                           # the nibs: short pegs standing off the snath
-        p.b(f'nib_{i + 1}', -1, v0, 1, v0 + 2, -26, -19, wood)
-        p.b(f'nib_cap_{i + 1}', -1.5, v0 - .5, 1.5, v0 + 2.5, -28, -26, ring)
+    # no nibs: J00BA removed the two pegs and their caps in Blockbench (2026-12-10)
     p.b('ferrule_mid', -2.5, 42, 2.5, 45, -20, -15, ring)
     p.b('socket', -3, 84, 3, 94, -20.5, -14.5, fitting_shader(rivets=2))
     p.b('socket_cap', -2, 94, 2, 97, -20, -15, fitting_shader(band=False))
