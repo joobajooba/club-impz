@@ -2,8 +2,8 @@
 import base64, copy, io, json, uuid
 import numpy as np
 from PIL import Image
-from head_lib import ASSETS
-OUT = 'C:/Users/lucas/blockbench_models/impz/back/'
+from head_lib import ASSETS, MODELS_HOME
+OUT = MODELS_HOME + 'impz/back/'
 
 BODY = json.load(open(ASSETS + 'models/impz/bodies/body_green.bbmodel', encoding='utf8'))
 BODY_TEX = np.array(Image.open(ASSETS + 'textures/impz/bodies/body_green.png').convert('RGBA'))
@@ -30,7 +30,7 @@ def place(i):
 
 traits = {n: json.load(open(f'{OUT}back_{n}.bbmodel', encoding='utf8')) for n in LINEUP if n != 'none'}
 texs = {n: np.array(Image.open(f'{OUT}back_{n}.png').convert('RGBA')) for n in traits}
-SIZE = 2048
+SIZE = 4096
 atlas = np.zeros((SIZE, SIZE, 4), np.uint8)
 atlas[:256, :256] = BODY_TEX
 x, y, shelf = 256, 0, 256
