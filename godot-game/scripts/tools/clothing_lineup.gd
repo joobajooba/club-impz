@@ -2,7 +2,7 @@ extends Node3D
 ## Test scene: a green Imp in every Clothing trait (plus None), in two rows with name labels, to review the
 ## Clothing models in the game's own renderer. Built with ImpBuilder, exactly as the player and customizer are.
 ## Run it with F6 in the editor, or: Godot --path godot-game res://scenes/test/clothing_lineup.tscn
-## Add -- --shot=out.png to save one frame and quit. Mouse wheel zooms, right-drag orbits, A/D or arrow keys slide along the rows.
+## Add -- --shot=out.png to save one frame and quit. Add -- --slot=back to line up the Back traits instead, Imps turned away. Mouse wheel zooms, right-drag orbits, A/D or arrow keys slide along the rows.
 
 const SCALE := 1.15 / 101.0          # the player's Imp scale (scripts/player/imp_visual.gd)
 const PER_ROW := 5
@@ -29,22 +29,30 @@ func _ready() -> void:
 	env.fog_enabled = false
 	$"../world_environment".environment = env
 	$"../sun".light_energy = 0.75
+	var slot := "clothing"
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--slot="):
+			slot = arg.substr(7)
 	var looks: Array = [""]
-	for e in ImpBuilder.manifest().get("clothing", []):
+	for e in ImpBuilder.manifest().get(slot, []):
 		looks.append(e.id)
 	for i in looks.size():
 		var row := i / PER_ROW
 		var col := i % PER_ROW
 		var count: int = min(PER_ROW, looks.size() - row * PER_ROW)
 		var spot := Vector3((col - (count - 1) / 2.0) * STEP_X, 0, -row * STEP_Z)
-		var imp := ImpBuilder.build({body = "body_green", clothing = looks[i]})
+		var look := {body = "body_green"}
+		look[slot] = looks[i]
+		var imp := ImpBuilder.build(look)
 		imp.scale = Vector3.ONE * SCALE
+		if slot == "back":
+			imp.rotation.y = PI * 0.85      # turned away, a little to the side, so the backs and their depth show
 		add_child(imp)
 		# centre the Imp on its spot: the body's cubes don't sit around the model's origin
 		var box := _bounds(imp)
 		imp.position = spot - Vector3(box.get_center().x, 0, box.get_center().z)
 		var label := Label3D.new()
-		label.text = "None" if looks[i] == "" else ImpBuilder.name_of("clothing", looks[i])
+		label.text = "None" if looks[i] == "" else ImpBuilder.name_of(slot, looks[i])
 		label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 		label.font_size = 36
 		label.outline_size = 10
