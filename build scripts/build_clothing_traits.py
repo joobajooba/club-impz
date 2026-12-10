@@ -246,7 +246,8 @@ def bikini():
         fr, bk = N[..., 2] > .5, N[..., 2] < -.5
         cup = fr & (y > 49.5) & (y < 60) & (np.abs(x - 6) < (60 - y) * .62)
         band = (y > 49.5) & (y < 52.5) & (np.abs(N[..., 1]) < .5)
-        strap = (fr | bk) & (np.abs(x - 6) < 1.1) & (y > 52)
+        # straps go up the front, and on the back stop well below the neck so they stay on the body (J00BA 2026-12-10)
+        strap = ((fr & (y > 52)) | (bk & (y > 52) & (y < 58))) & (np.abs(x - 6) < 1.1)
         return cup | band | strap
 
     def low_keep(P, N):
@@ -411,14 +412,10 @@ def waterproof_coat():
     t = Cloth('clothing_waterproof_coat')
     y = ['#626200', '#98980b', '#d6d600', '#ffff00', '#ffff79']
 
-    def quilt(P, N):
-        u = np.where(np.abs(N[..., 0]) > .5, P[..., 2], P[..., 0])
-        v = P[..., 1]
-        return (np.abs(N[..., 1]) < .5) & ((((u + v) % 12) < 1) | (((u - v) % 12) < 1))
-
     def seam(P, N):
         return (N[..., 2] > .5) & (np.abs(P[..., 0]) < 1)
-    dec = [(quilt, ['#98980b', '#98980b'], .5), (seam, ['#626200', '#626200'], .5)]
+    # plain coat: the diagonal quilt lines are gone (J00BA 2026-12-10), only the centre seam stays
+    dec = [(seam, ['#626200', '#626200'], .5)]
     sh = S(y, **TORSO, base=.62, gain=.34, decals=dec)
     t.wrap('body_top', 'chest', sh)
     t.wrap('body_low', 'pelvis', S(y, c=(0, 30, 3), r=(26, 36, 22), base=.62, gain=.34, decals=dec))
@@ -667,8 +664,9 @@ def battle_armour():
     pad_line = lambda P, N: np.zeros(P.shape[:-1], bool)
     pad = S(w, base=.62, gain=.34, decals=[(pad_rim, g, lit), (pad_line, g, .5)], per_cube=True, **metal)
     pad2 = S(w, base=.48, gain=.34, decals=[(pad_rim, g, lit), (pad_line, g, .4)], per_cube=True, **metal)
-    tip = arc(t, 'pad', (10.5, 63), (6, 12, 20, 30, 42), 6, 4.5, 18, pad, z0=-1, taper=(.5, -1.5))
-    arc(t, 'pad_under', (11.5, 59), (0, 8, 17, 28), 5.5, 3.5, 16, pad2, z0=-1, taper=(.5, -1.5))
+    # slightly shorter pads (J00BA 2026-12-10): 5 units a segment, was 6
+    tip = arc(t, 'pad', (10.5, 63), (6, 12, 20, 30, 42), 5, 4.5, 18, pad, z0=-1, taper=(.5, -1.5))
+    arc(t, 'pad_under', (11.5, 59), (0, 8, 17, 28), 4.5, 3.5, 16, pad2, z0=-1, taper=(.5, -1.5))
     t.mirror('pad_tip', (tip[0] - 3, tip[1] - 1.5, -13), (tip[0] + .5, tip[1] + 1.5, 11), S(g, base=.62, gain=.3, per_cube=True, **metal), rot=(0, 0, 42), origin=(tip[0] - 1, tip[1], -1))
     stud = S(g, base=.72, gain=.24, per_cube=True, fabric=0)
     for k, z in enumerate((-6, 4)):
