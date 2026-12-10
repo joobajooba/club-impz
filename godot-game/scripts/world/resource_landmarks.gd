@@ -13,6 +13,12 @@ const ORES := {
 	"plains": {"coal": 4.0, "titanite": 1.2},
 	"swamp": {"coal": 4.0, "iron": 3.7, "gold": 1.6, "dreadstone": 0.7},
 }
+## Where the rare ores may grow (game_worlds.md section 4.8, checked 2026-12-10): obsidian only round the
+## volcanic cave, dreadstone only in the toxic part of the swamp round the pit, frost gold only by the ice cliffs,
+## titanite only on the plains' mesas and by the stone arch. A grid spot elsewhere picks from the ores that may grow
+## there, so these stay rare and in their own places. Other ores grow anywhere in their biome.
+const ORE_NEAR := {"obsidian": ["obsidian_cave", 70.0], "dreadstone": ["dreadstone_pit", 70.0]}
+const IN_PLACE := 4.0            # a rare ore's weight inside its own place (as common as coal there)
 ## Veins are scattered over each biome like the trees (a jittered grid at ORE_SPACING metres, thinned by a
 ## noise patch so they come in loose clusters with open ground between), and never run out (section 9).
 const ORE_SPACING := 24.0
@@ -203,19 +209,29 @@ func _place_ores() -> void:
 			for gx in nx:
 				var x := bi * 256.0 + (gx + rng.randf()) * ORE_SPACING
 				var z := -200.0 + (gz + rng.randf()) * ORE_SPACING
-				var pick := rng.randf() * total
+				var pick := rng.randf()
 				if noise.get_noise_2d(x, z) * 0.5 + 0.5 < ORE_PATCH_KEEP - 0.12 * float(_ore_spot_ok(biome, x, z, false, placed)):
 					continue                                   # the biome's favourite ground gets a few more
 				if not _ore_spot_ok(biome, x, z, true, placed):
 					continue
-				var ore := ""
+				var allowed := {}
+				var sum := 0.0
 				for o in weights:
-					pick -= float(weights[o])
+					if _ore_may_grow(biome, o, x, z):
+						var w := float(weights[o])
+						if ORE_NEAR.has(o) or o == "titanite" or (o == "gold" and biome == "frost"):
+							w = IN_PLACE
+						allowed[o] = w
+						sum += w
+				pick *= sum
+				var ore := ""
+				for o in allowed:
+					pick -= float(allowed[o])
 					if pick <= 0.0:
 						ore = o
 						break
 				if ore == "":
-					ore = weights.keys()[0]
+					ore = allowed.keys()[0]
 				_ore(root, ore, x, z, rng)
 				placed.append(Vector2(x, z))
 				counts[ore] = int(counts.get(ore, 0)) + 1
@@ -383,6 +399,20 @@ func _ore_spot_ok(biome: String, x: float, z: float, relaxed: bool, placed: Arra
 		"frost": return z < -120.0                            # near the ice cliffs
 		"plains": return h > 14.0 or slope > 0.12             # mesa tops and edges
 		"swamp": return h > data.water_level(x, z) + 0.1 and h < data.water_level(x, z) + 0.9  # muddy banks
+	return true
+
+
+## game_worlds.md section 4.8: may this ore grow at this spot of this biome?
+func _ore_may_grow(biome: String, ore: String, x: float, z: float) -> bool:
+	if ORE_NEAR.has(ore):
+		var c: Array = data.layout["landmarks"][ORE_NEAR[ore][0]]
+		return Vector2(x, z).distance_to(Vector2(c[0], c[1])) < float(ORE_NEAR[ore][1])
+	if ore == "gold" and biome == "frost":
+		return z < -120.0                                         # "gold veins glint in ice cliffs"
+	if ore == "titanite":                                         # "titanite crystal columns on mesas and rock arches"
+		var a: Array = data.layout["landmarks"]["stone_arch"]
+		# the plains are nearly flat where a vein can stand (10 to 14 m), so "mesas" is their higher ground
+		return data.height(x, z) > 12.0 or 1.0 - data.normal(x, z).y > 0.12 or Vector2(x, z).distance_to(Vector2(a[0], a[1])) < 70.0
 	return true
 
 
