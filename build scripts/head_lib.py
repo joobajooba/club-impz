@@ -8,8 +8,9 @@ from PIL import Image
 from render_bb import affine, face_corners
 from fix_texture_bleed import pad_file
 
-ASSETS = 'C:/Users/lucas/club-impz/godot-game/assets/'
-OUT = 'C:/Users/lucas/blockbench_models/impz/head/'
+ASSETS = os.path.dirname(os.path.dirname(os.path.abspath(__file__))).replace('\\', '/') + '/godot-game/assets/'   # works on any machine
+MODELS_HOME = os.path.expanduser('~').replace('\\', '/') + '/blockbench_models/'   # C:/Users/lucas/blockbench_models on the PC
+OUT = MODELS_HOME + 'impz/head/'
 BODY = json.load(open(ASSETS + 'models/impz/bodies/body_green.bbmodel', encoding='utf8'))
 TEMPLATE = {k: v for k, v in BODY['elements'][0].items() if k not in ('name', 'from', 'to', 'origin', 'rotation', 'faces', 'uuid')}
 TEMPLATE['autouv'] = 0

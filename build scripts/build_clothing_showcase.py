@@ -30,21 +30,29 @@ def place(i):
 
 traits = {n: json.load(open(f'{OUT}clothing_{n}.bbmodel', encoding='utf8')) for n in LINEUP if n != 'none'}
 texs = {n: np.array(Image.open(f'{OUT}clothing_{n}.png').convert('RGBA')) for n in traits}
-SIZE = 2048
-atlas = np.zeros((SIZE, SIZE, 4), np.uint8)
-atlas[:256, :256] = BODY_TEX
-x, y, shelf = 256, 0, 256
-slot = {}
-for n in sorted(traits, key=lambda n: -texs[n].shape[0]):
-    h, w = texs[n].shape[:2]
-    if x + w > SIZE:
-        x, y, shelf = 0, y + shelf, 0
-    assert y + h <= SIZE, 'atlas full'
-    atlas[y:y + h, x:x + w] = texs[n]
-    slot[n] = (x, y)
-    x += w
-    shelf = max(shelf, h)
-print('atlas used to y', y + shelf)
+def pack(SIZE):
+    """Body texture top left, then each outfit's texture on shelves. None if they don't fit."""
+    atlas = np.zeros((SIZE, SIZE, 4), np.uint8)
+    atlas[:256, :256] = BODY_TEX
+    x, y, shelf = 256, 0, 256
+    slot = {}
+    for n in sorted(traits, key=lambda n: -texs[n].shape[0]):
+        h, w = texs[n].shape[:2]
+        if x + w > SIZE:
+            x, y, shelf = 0, y + shelf, 0
+        if y + h > SIZE:
+            return None
+        atlas[y:y + h, x:x + w] = texs[n]
+        slot[n] = (x, y)
+        x += w
+        shelf = max(shelf, h)
+    print('atlas', SIZE, 'used to y', y + shelf)
+    return atlas, slot
+
+
+# the outfits paint at 2 px per unit since the 2026-12-10 HD pass, so the sheet grows to 4096 when 2048 is full
+SIZE = next(sz for sz in (2048, 4096, 8192) if pack(sz))
+atlas, slot = pack(SIZE)
 
 out = copy.deepcopy(BODY)
 out.update(name='clothing_showcase', elements=[], groups=[], outliner=[])
