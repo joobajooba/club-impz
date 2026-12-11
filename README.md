@@ -22,11 +22,11 @@ The IMPLINGZ game from the old COLLAB_IMPZ repo was moved in on 2026-10-30 as on
 
 ## Run locally
 
-Open `godot-game/project.godot` in Godot 4.7 and press F5. The game starts in `demo_landscape.tscn`.
+Open `godot-game/project.godot` in Godot 4.7 and press F5. The game starts in `scenes/main.tscn`, which puts every player in the hub (`scenes/hub/hub_world.tscn`); the Wilds are the resource world. `scripts/main.gd` lists the command-line options for testing (`--world=resource`, `--biome=frost` and more).
 
 Controls: WASD to walk (relative to the camera), Shift to sprint, Space to jump, hold the right mouse button to look around, scroll to zoom. F gathers or uses what you're next to, T tames an animal, Q switches between your tools of the kind in hand, I opens the inventory, Esc closes a menu. Profile (top right) connects a wallet.
 
-Where things are (all near the start): the **mining** area about 24 m south; the **camp** (merchant, stable, battle board, treasure dig) south-east; the **foraging** meadow and **lumber** grove to the west and north-west; the **hunting** grounds further south; **fishing** spots along the pond just west of the start, with a campfire.
+Where things are: the hub's layout and landmarks are in `docs/game_worlds.md` section 3.3, the Wilds' in section 4.2.
 
 Gathering: every action costs 5 of one shared 100 energy, which refills at 00:00 and 12:00 UTC. Each skill has its own tools and a tool reaches its tier and every tier below; the Imp takes out the right tool for the job.
 - Mining: three swings break a vein; ore, sometimes a gem. Furnace: ore (and Coal from Gold up) into ingots.

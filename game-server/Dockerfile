@@ -3,7 +3,8 @@
 FROM node:22-alpine
 WORKDIR /app
 COPY game-server/package.json game-server/package-lock.json ./game-server/
-RUN cd game-server && npm ci --omit=dev --no-audit --no-fund
+# ws (the only dependency) needs no install scripts, so none are run
+RUN cd game-server && npm ci --omit=dev --no-audit --no-fund --ignore-scripts
 COPY game-server/*.mjs ./game-server/
 COPY godot-game/data/impz/manifest.json ./godot-game/data/impz/manifest.json
 COPY godot-game/data/chat_filter.json ./godot-game/data/chat_filter.json
