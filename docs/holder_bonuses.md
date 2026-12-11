@@ -9,6 +9,8 @@ Bonuses by imp tier are not decided yet.
 
 ## 2. Impz buffs: one every 10 Impz (Decided, D-149)
 
+> **Proposed replacement:** `holder_progress.md` (Claude, at Chundle's request, 2026-12-11) suggests a different ladder: steps at 3 to 100 settled Impz, skill XP and rested time only, no merchant steps. Branch `staging/holder-progress` builds it. D-149 stands until both of you agree.
+
 Every 10 Impz in the connected wallet unlocks the next buff, up to 100 Impz. The buffs add up.
 
 | Impz held | Buff | Total of that kind |

@@ -6,7 +6,8 @@ import { mkdtempSync, rmSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { WebSocket } from "ws";
-import { BUDGETS, CLAIM_BUDGETS, FIRST_CRAFT_MAX, checkSave, restStore } from "../saves.mjs";
+import { writeFileSync } from "node:fs";
+import { BUDGETS, CLAIM_BUDGETS, FIRST_CRAFT_MAX, SETTLE_SECS, checkSave, restStore, settle } from "../saves.mjs";
 
 let failed = 0;
 const check = (ok, what) => { console.log(`${ok ? "ok  " : "FAIL"} ${what}`); if (!ok) failed++; };
@@ -45,6 +46,14 @@ check(r.why === "bad_coins", "negative coins are malformed");
 check(checkSave(rec, { version: 2 }, T + 3, prices).why === "bad_version", "another save version is refused");
 check(checkSave(rec, { ...save(), pad: "x".repeat(50 * 1024) }, T + 3, prices).why === "too_big", "a save over 48 KB is refused");
 check(checkSave(rec, save({ coins: 1, xp: 0 }), T + 3, prices).ok, "losing progress is allowed (it only hurts the player)");
+
+// --- settled Impz ----------------------------------------------------------------------------------
+let s = settle({}, ["1", "2", 2], T);
+check(s.impz === 2 && s.settled === 0 && s.next_in === SETTLE_SECS, "new Impz (duplicates counted once) wait a day");
+s = settle({ 1: T - SETTLE_SECS - 5, 2: T - 3600, 9: T - 5 * SETTLE_SECS }, ["1", "2"], T);
+check(s.settled === 1 && s.next_in === SETTLE_SECS - 3600 && !("9" in s.seen), "a day-old Imp counts, the next settles in 23 h, a sold one is forgotten");
+s = settle({ 1: T + 999 }, ["1"], T);
+check(s.seen["1"] === T, "a first-seen time in the future is clamped to now");
 
 // --- the Supabase store, against a stand-in PostgREST ----------------------------------------------
 const rows = new Map();
@@ -91,15 +100,17 @@ rest.close();
 
 // --- the whole run, against a stand-in impz.club ------------------------------------------------------
 const WALLET = "0x" + "12".repeat(20);
+const W3 = "0x" + "56".repeat(20);
+const HOLDS = { [WALLET]: ["1", "2", "3"], [W3]: ["7", "8"] };
 const site = createServer((req, res) => {
   const url = new URL(req.url, "http://x");
   res.setHeader("Content-Type", "application/json");
   if (url.pathname === "/api/profile") {
-    const ok = req.headers["x-impz-session"] === "good" && url.searchParams.get("wallet") === WALLET;
+    const ok = req.headers["x-impz-session"] === "good" && HOLDS[url.searchParams.get("wallet")];
     res.writeHead(ok ? 200 : 401);
     return res.end(JSON.stringify(ok ? { profile: { username: "saver" } } : { error: "sign in" }));
   }
-  res.end(JSON.stringify({ imps: [], traits: {} }));
+  res.end(JSON.stringify({ imps: HOLDS[url.searchParams.get("wallet")] || [], traits: {} }));
 });
 await new Promise((ok) => site.listen(18098, ok));
 const dir = mkdtempSync(join(tmpdir(), "impz-saves-"));
@@ -139,11 +150,14 @@ const a = player({ wallet: WALLET, session: "good", device: "a".repeat(32) });
 await a.opened; a.hello();
 let c = await a.next("cloud");
 check(c && c.wallet === WALLET && c.rev === 0 && c.data === null, "signed in: told there is no save yet");
+let bf = await a.next("buffs");
+check(bf?.impz === 3 && bf.settled === 0 && bf.next_in === SETTLE_SECS, `the server counts the wallet's Impz: 3 held, none settled yet (${JSON.stringify(bf)})`);
 a.send({ t: "save", rev: 0, data: save({ coins: 40, xp: 500 }) });
 let m = await a.next("saved");
 check(m?.rev === 1, "the first save is kept (rev 1)");
 const file = JSON.parse(readFileSync(join(dir, `${WALLET}.json`), "utf8"));
 check(file.rev === 1 && file.data.inventory.coins === 40 && file.meta.claimed, "written to the folder with its claim record");
+check(Object.keys(file.meta.imps || {}).length === 3, "the Impz' first-seen times go into the record with the save");
 a.send({ t: "save", rev: 1, data: save({ coins: 60, xp: 600 }) });
 m = await a.next("saved");
 check(m?.rev === 2, "the next save waits its turn and is kept (rev 2)");
@@ -172,7 +186,17 @@ await wait(300);
 check(!bad.got.some((x) => x.t === "cloud"), "a forged session gets no save");
 check(/save refused \(stale\)/.test(out) && !out.includes(WALLET), "refusals are logged without the wallet");
 
-for (const p of [g, b, bad]) p.ws.close();
+const now = Math.floor(Date.now() / 1000);
+writeFileSync(join(dir, `${W3}.json`), JSON.stringify({ rev: 1, data: save({ coins: 5 }), meta: { imps: { 7: now - SETTLE_SECS - 60, 8: now - 3600, 99: now - 9 * SETTLE_SECS } } }));
+const h = player({ wallet: W3, session: "good", device: "d".repeat(32) });
+await h.opened; h.hello();
+bf = await h.next("buffs");
+check(bf?.impz === 2 && bf.settled === 1 && Math.abs(bf.next_in - (SETTLE_SECS - 3600)) < 5, `held a day: 1 of 2 settled, the other in 23 h (${JSON.stringify(bf)})`);
+await wait(200);
+const f3 = JSON.parse(readFileSync(join(dir, `${W3}.json`), "utf8"));
+check(f3.rev === 1 && !("99" in f3.meta.imps) && f3.meta.imps["7"] === now - SETTLE_SECS - 60, "the sold Imp is dropped from the record straight away, its save untouched");
+
+for (const p of [g, b, bad, h]) p.ws.close();
 server.kill();
 site.close();
 rmSync(dir, { recursive: true, force: true });

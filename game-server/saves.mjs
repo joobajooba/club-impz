@@ -111,6 +111,28 @@ export function checkSave(rec, data, now, prices) {
   return { ok: true, meta };
 }
 
+// --- settled Impz (docs/holder_progress.md, Proposed) ------------------------------------------------
+// An Imp counts toward the holder steps once the server has seen it in the wallet for SETTLE_SECS, so one
+// set of Impz can't be passed from wallet to wallet to buff each in turn. `seen` is {token id: first seen,
+// unix seconds} from the record (meta.imps); `held` the token ids impz.club reads now. A token that left
+// the wallet is forgotten, so it starts again if it comes back.
+export const SETTLE_SECS = 24 * 3600;
+
+export function settle(seen, held, now) {
+  const next = {};
+  for (const id of new Set((held || []).map(String))) {
+    const at = Number(seen?.[id]);
+    next[id] = Number.isFinite(at) && at > 0 ? Math.min(at, now) : now;
+  }
+  let settled = 0, nextIn = 0;
+  for (const at of Object.values(next)) {
+    const left = at + SETTLE_SECS - now;
+    if (left <= 0) settled++;
+    else nextIn = nextIn ? Math.min(nextIn, left) : left;
+  }
+  return { seen: next, impz: Object.keys(next).length, settled, next_in: nextIn };
+}
+
 // --- where the records live ---------------------------------------------------------------------
 // A record is { rev, data, meta }. rev counts accepted saves (0 = none yet). put() writes only if the
 // stored rev is still `expect`, so two servers (or two windows) can't overwrite each other's saves.

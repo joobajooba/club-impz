@@ -100,6 +100,7 @@ func _lost() -> void:
 	_info.clear()
 	online = 0
 	Save.on_server({t = "cloud", off = true})       # saves stay on the device until the server is back
+	_set_buffs({})
 	_retry_in = _retry_wait * (5.0 if was_full else 1.0)
 	_retry_wait = minf(_retry_wait * 1.6, 30.0)
 	_show()
@@ -140,6 +141,15 @@ func _process(delta: float) -> void:
 ## it was made from.
 func send_save(rev: int, data: Dictionary) -> void:
 	_send({t = "save", rev = rev, data = data})
+
+
+## The server's count of the wallet's Impz, for the holder steps (HolderBuffs.checked; {} = none). The menus that
+## show Impz redraw on Look.wallet_changed.
+func _set_buffs(checked: Dictionary) -> void:
+	if checked == HolderBuffs.checked:
+		return
+	HolderBuffs.checked = checked
+	Look.wallet_changed.emit()
 
 
 ## Global chat: false when not online (the chat box then shows it locally).
@@ -309,7 +319,12 @@ func _on_message(msg: Dictionary) -> void:
 			state = "replaced"
 			_show()
 		"cloud", "saved", "save_refused", "save_failed":   # the server's copy of a signed-in player's save
+			if msg.get("off", false):
+				_set_buffs({})
 			Save.on_server(msg)
+		"buffs":                                       # the server's count of the wallet's Impz (holder_progress.md)
+			_set_buffs({impz = int(msg.get("impz", 0)), settled = int(msg.get("settled", 0)),
+					next_in = int(msg.get("next_in", 0)), at = Time.get_unix_time_from_system()})
 		"ore_event":                                   # a voidstone / stellarite vein appeared (OreEvents)
 			OreEvents.on_server_event(msg.get("ev", {}))
 		"ore_event_end":

@@ -29,6 +29,7 @@ A signed-in player's save is kept by the server, under their wallet, so it follo
 - **Stale** saves are refused: `rev` must be the copy the server has, so an old window can't overwrite a newer one.
 - **Too fast** saves are refused: skill XP, player XP, and worth (coins plus items at the merchant's price, `godot-game/data/prices.json`) may only grow as fast as play allows, refilled by real time since the last save. Selling just moves worth from items to coins.
 - At most one write every 2 s per player; the last one waiting is written when the game closes.
+- **Holder steps** (`docs/holder_progress.md`, Proposed): after sign-in and every 10 minutes the server reads the wallet's Impz from impz.club and sends `{t: "buffs", impz, settled, next_in}`. An Imp is settled once the server has seen it in the wallet for 24 hours; the first-seen times are kept in the save record (`meta.imps`).
 
 Where saves live, set in the environment:
 

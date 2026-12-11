@@ -5,8 +5,8 @@ extends Node
 ## resource (sections 4 to 8: a gem, sap, seed, pearl or trophy gives double its raw item's XP), player XP
 ## (D-121: 1 per second the gather took, the same again for the rare drop, 10% of the base gather seconds
 ## when processing, 500 x the tool's place in its tree for a first craft, D-143), the holder bonus (D-122:
-## +5% skill XP while the wallet holds an Imp, plus D-149's Impz buffs: up to +15% more at 100 Impz) and rested XP (D-141: 10 minutes banked per hour away, up to
-## 2 hours, double skill XP while it lasts). The player curve and prestige (sections 5.1, 5.2) are Proposed.
+## +5% skill XP while the wallet holds an Imp, plus the holder steps of holder_progress.md: up to +7.5% more at 100 settled Impz) and rested XP (D-141: 10 minutes banked per hour away, up to
+## 2 hours, or up to 3 with the holder steps, double skill XP while it lasts). The player curve and prestige (sections 5.1, 5.2) are Proposed.
 ##
 ## TEST: saved in user://save.json by Save until the server grants XP (xp_system.md section 7). Only XP is
 ## stored; levels are worked out from it (section 4). Nothing else changes XP: one entry point per source.
@@ -22,7 +22,7 @@ const MAX_PLAYER := 50
 const MAX_PRESTIGE := 5
 const HOLDER_BONUS := 1.05                       # D-122
 const RESTED_PER_HOUR := 600.0                   # D-141: seconds banked per hour away
-const RESTED_CAP := 7200.0                       # D-141: two hours
+const RESTED_CAP := 7200.0                       # D-141: two hours (the holder steps add to it: rested_cap)
 const AWAY_MIN := 600.0                          # D-148: pauses under 10 minutes (walking on, a station trip) aren't time away
 const PROCESS_SHARE := 0.1                       # D-121: 10% of the base gather seconds of the raw items used
 const FIRST_CRAFT := 500                         # D-121, read by D-143
@@ -154,10 +154,15 @@ static func item_xp(id: String) -> int:
 	return base * 2 if it.kind == "rare" else base
 
 
-## Whether the holder bonus applies (D-122): the linked wallet holds at least one Imp. The server checks this
-## for real (section 3.3); here it is what Look read from impz.club.
+## Whether the holder bonus applies (D-122): the linked wallet holds at least one Imp, by the game server's count
+## when it keeps one (HolderBuffs.held), else by what Look read from impz.club (section 3.3).
 func is_holder() -> bool:
-	return Look.state == "ready" and not Look.imps.is_empty()
+	return HolderBuffs.held() > 0
+
+
+## How much rested time the bank holds: D-141's two hours plus the holder steps (holder_progress.md).
+func rested_cap() -> float:
+	return RESTED_CAP + HolderBuffs.rested_bonus()
 
 
 ## The rested bank right now, with the time away since the last gather added (D-141). `busy` is the gather
@@ -171,7 +176,7 @@ func rested_now(now := -1, busy := 0.0) -> float:
 	var away := maxf(0.0, now - last_gather - busy)
 	if away < AWAY_MIN:
 		return rested
-	return minf(RESTED_CAP, rested + away * RESTED_PER_HOUR / 3600.0)
+	return minf(rested_cap(), rested + away * RESTED_PER_HOUR / 3600.0)
 
 
 # --- the entry points: nothing else changes XP ------------------------------------------------------
@@ -193,7 +198,7 @@ func add_gather(skill: String, item_id: String, seconds: float, rare_id := "", n
 		rested = maxf(0.0, rested - seconds)
 	if is_holder():
 		mult *= HOLDER_BONUS
-		mult *= HolderBuffs.xp_mult()                # D-149: +3.75% per 30 Impz step, on top of the +5%
+		mult *= HolderBuffs.xp_mult()                # the holder steps: +2.5% at 5, 25 and 100 settled Impz, on top of the +5%
 	var secs := maxi(0, int(round(seconds)))
 	for id in [item_id, rare_id]:
 		if id == "":
@@ -295,7 +300,7 @@ func apply(d: Dictionary) -> void:
 	for id in d.get("first_crafts", []):
 		if GameData.tools.has(str(id)):
 			first_crafts[str(id)] = true
-	rested = clampf(float(d.get("rested", 0.0)), 0.0, RESTED_CAP)
+	rested = clampf(float(d.get("rested", 0.0)), 0.0, RESTED_CAP + HolderBuffs.most("rested") * 60.0)   # the count may not be in yet
 	last_gather = maxi(0, int(d.get("last_gather", 0)))
 
 
