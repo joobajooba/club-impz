@@ -16,7 +16,13 @@ except that 02 renames clashing usernames again if new clashes appear.
   j00ba_<last 4 of its wallet>. Run it before merging impz-club PR #8.
   Source: impz-club repo, supabase/profile_accounts.sql (PR #8).
 
-These are copies. The originals live in the impz-club repo, next to the code that uses them.
+03_game_saves.txt
+  The table where the game server keeps signed-in players' saves (docs/server_saving.md).
+  Only the server's secret key can use it. After running it, set SUPABASE_URL and
+  SUPABASE_SERVICE_KEY in Render's Environment for the game server, then redeploy.
+  Source: this repo (club-impz), so there is no copy elsewhere.
+
+01 and 02 are copies. The originals live in the impz-club repo, next to the code that uses them.
 If one changes there, copy it here again.
 
 Not included: supabase/migrations/20261022120000_game_schema.sql (the old email-and-password

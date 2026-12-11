@@ -15,11 +15,30 @@ One small Node program (`server.mjs`) that runs the beta on a single web address
 
 - Every position must be a real number.
 - Each player sends at most 40 messages a second. More than that and the connection is closed.
-- Each message is at most 8 KB.
+- Each message is at most 64 KB (a save is the biggest; the save itself is held to 48 KB).
 - Players only receive moves from players in their own world.
 - `MAX_PLAYERS` caps the room (default 100).
 
 Each game moves its own Imp, so this isn't cheat-proof movement. That's fine for walking around together. Anything that is worth something (drops, coins) stays on impz.club and Supabase (ACCOUNTS-AND-DATA).
+
+## Saves (`saves.mjs`, step 1 of server saving)
+
+A signed-in player's save is kept by the server, under their wallet, so it follows them to any device. Guests keep theirs on the device. The rules are in `docs/server_saving.md`; in short:
+
+- After sign-in the game gets `{t: "cloud", wallet, rev, data}` (`data: null` = no save yet: the device's progress is claimed). It then sends `{t: "save", rev, data}` after changes, one at a time, and gets `{t: "saved", rev}` or `{t: "save_refused", why, rev, data}` with the server's copy, which it loads. Signing out sends `{t: "cloud", off: true}`.
+- **Stale** saves are refused: `rev` must be the copy the server has, so an old window can't overwrite a newer one.
+- **Too fast** saves are refused: skill XP, player XP, and worth (coins plus items at the merchant's price, `godot-game/data/prices.json`) may only grow as fast as play allows, refilled by real time since the last save. Selling just moves worth from items to coins.
+- At most one write every 2 s per player; the last one waiting is written when the game closes.
+
+Where saves live, set in the environment:
+
+| Setting | Where |
+|---|---|
+| `SUPABASE_URL` and `SUPABASE_SERVICE_KEY` | The `game_saves` table. Run `supabase/scripts_to_run/03_game_saves.txt` once first. The key is the project's **secret** (service role) key: set it only in Render's **Environment**, never in the repo, the game or the website. |
+| `SAVE_DIR` | One JSON file per wallet in that folder (local testing). |
+| neither | Server saving is off. Games keep their saves on the device, as before. |
+
+The start-up log says which one is in use. `node test/saves.mjs` (part of `npm test`) covers the rules, the Supabase calls (against a stand-in) and a whole sign-in, save and reload. When prices change in the game, run `godot --headless --path godot-game res://tests/test_prices.tscn -- --write` and commit `prices.json`; without the flag that test fails if the file is out of date.
 
 ## Ore events
 

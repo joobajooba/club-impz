@@ -99,6 +99,7 @@ func _lost() -> void:
 		_remove(id)
 	_info.clear()
 	online = 0
+	Save.on_server({t = "cloud", off = true})       # saves stay on the device until the server is back
 	_retry_in = _retry_wait * (5.0 if was_full else 1.0)
 	_retry_wait = minf(_retry_wait * 1.6, 30.0)
 	_show()
@@ -133,6 +134,12 @@ func _process(delta: float) -> void:
 					_send_moves()
 		WebSocketPeer.STATE_CLOSED:
 			_lost()
+
+
+## A signed-in player's save, for the server to keep (Save; docs/server_saving.md). `rev` is the server copy
+## it was made from.
+func send_save(rev: int, data: Dictionary) -> void:
+	_send({t = "save", rev = rev, data = data})
 
 
 ## Global chat: false when not online (the chat box then shows it locally).
@@ -301,6 +308,8 @@ func _on_message(msg: Dictionary) -> void:
 		"replaced":                                    # the same player joined from another window
 			state = "replaced"
 			_show()
+		"cloud", "saved", "save_refused", "save_failed":   # the server's copy of a signed-in player's save
+			Save.on_server(msg)
 		"ore_event":                                   # a voidstone / stellarite vein appeared (OreEvents)
 			OreEvents.on_server_event(msg.get("ev", {}))
 		"ore_event_end":

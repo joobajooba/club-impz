@@ -9,17 +9,22 @@
 // is ~10 times a second; the server checks the numbers and passes them on to players in the same world.
 // It decides who is who: a name only comes from a signed-in impz.club account (checked with impz.club),
 // and traits only from Impz that account's wallet holds. Everyone else plays as "Guest 1234" in the
-// base Imp (game_direction.md section 2). Nothing here touches the database or holds a secret.
+// base Imp (game_direction.md section 2).
+//   4. Keeps a signed-in player's save (saves.mjs, docs/server_saving.md) when a store is set up below.
+//      That store's key is the only secret here, and it stays in the environment.
 //
 // Settings (environment): PORT (8080), WEB_ROOT (../godot-game/export/web), SITE (https://www.impz.club),
 // MAX_PLAYERS (100), IP_HEADER (cf-connecting-ip on Render, else none: see addressOf),
-// FRAME_ANCESTORS (who may frame the game: 'self' and impz.club).
+// FRAME_ANCESTORS (who may frame the game: 'self' and impz.club),
+// SUPABASE_URL + SUPABASE_SERVICE_KEY or SAVE_DIR (where saves live; neither = saves stay on the device),
+// PRICES (../godot-game/data/prices.json, the merchant's prices the save checks use).
 import { createReadStream, existsSync, readFileSync, statSync } from "node:fs";
 import { createServer } from "node:http";
 import { dirname, extname, join, normalize, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { WebSocketServer } from "ws";
 import { cleanChat, checkChat } from "./chat_filter.mjs";
+import { checkSave, loadPrices, openStore } from "./saves.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT || process.argv[2] || 8080);   // `node server.mjs 8060` works too
@@ -55,6 +60,7 @@ const HELLO_WITHIN_MS = 20000;       // a connection that never says hello is cl
 const TP_EVERY_MS = 3000;            // the teleport menu (T): a jump to a biome or a player, never faster
 const WORLD_EVERY_MS = 3000;         // world changes (they take a loading screen, so never faster)
 const CHECK_EVERY_MS = 3000;         // sign-in / look checks that ask impz.club: at most this often
+const SAVE_EVERY_MS = 2000;          // a player's saves are written at most this often (the game waits for each answer)
 const API_PER_MIN = 60;              // /api/imps and /api/profile requests from one address per minute
 const WORLDS = new Set(["hub", "resource", "test", "wilds_forest", "wilds_mountain", "wilds_frost", "wilds_plains", "wilds_swamp"]);
 const SLOTS = ["body", "head", "eyes", "clothing", "back"];
@@ -77,6 +83,9 @@ try {
   console.warn(`No trait manifest at ${MANIFEST}: every player shows the base Imp. (${error.message})`);
   for (const slot of SLOTS) KNOWN[slot] = new Set([BASE_LOOK[slot]].filter(Boolean));
 }
+
+const store = openStore();
+const PRICES = loadPrices(process.env.PRICES || join(here, "../godot-game/data/prices.json"));
 
 // --- impz.club checks ---------------------------------------------------------------------------
 
@@ -273,6 +282,86 @@ function replaceOthers(p) {
   }
 }
 
+// --- saves (saves.mjs) ----------------------------------------------------------------------------
+// After sign-in the game is sent its wallet's save ({t: "cloud", wallet, rev, data}; data null = none yet)
+// and from then on sends {t: "save", rev, data} after changes, one at a time: it waits for "saved" (the
+// new rev) or "save_refused" (why, and the server's copy, which it loads). rev is the server copy the save
+// was made from, so an older window can't overwrite a newer one.
+
+const walletQueues = new Map();        // wallet -> the last queued job: one load or save at a time per wallet
+function withWallet(wallet, job) {
+  const run = (walletQueues.get(wallet) || Promise.resolve()).then(job, job);
+  const tail = run.catch(() => {});
+  walletQueues.set(wallet, tail);
+  tail.then(() => walletQueues.get(wallet) === tail && walletQueues.delete(wallet));
+  return run;
+}
+
+// Called after every sign-in check: opens the signed-in wallet's save, or closes it on sign-out.
+async function openCloud(p) {
+  if (!store || p.cloud?.wallet === p.wallet) return;
+  if (p.cloud) {
+    await flushSave(p);
+    p.cloud = null;
+    if (!p.wallet) send(p, { t: "cloud", off: true });
+  }
+  if (!p.wallet) return;
+  const wallet = p.wallet;
+  try {
+    const rec = await withWallet(wallet, () => store.get(wallet));
+    if (!players.has(p.id) || p.wallet !== wallet) return;
+    p.cloud = { wallet, pending: null, last: 0, timer: null };
+    send(p, { t: "cloud", wallet, rev: rec?.rev ?? 0, data: rec?.data ?? null });
+  } catch (error) {
+    console.error(`save load failed for ${wallet.slice(0, 8)}: ${error.message}`);
+    send(p, { t: "cloud", off: true, why: "unavailable" });
+  }
+}
+
+function queueSave(p, rev, data) {
+  const c = p.cloud;
+  c.pending = { rev, data };
+  if (c.timer) return;
+  const wait = c.last + SAVE_EVERY_MS - Date.now();
+  c.timer = setTimeout(() => {
+    c.timer = null;
+    flushSave(p).catch((error) => console.error(error));
+  }, Math.max(0, wait));
+}
+
+async function flushSave(p) {
+  const c = p.cloud;
+  if (!c?.pending) return;
+  clearTimeout(c.timer);
+  c.timer = null;
+  const job = c.pending;
+  c.pending = null;
+  c.last = Date.now();
+  let out;
+  try {
+    out = await withWallet(c.wallet, async () => {
+      const rec = await store.get(c.wallet);
+      const have = rec?.rev ?? 0;
+      if (job.rev !== have) return { why: "stale", rec };
+      const res = checkSave(rec, job.data, Math.floor(Date.now() / 1000), PRICES);
+      if (!res.ok) return { why: res.why, rec };
+      if (!(await store.put(c.wallet, { rev: have + 1, data: job.data, meta: res.meta }, have))) {
+        return { why: "stale", rec: await store.get(c.wallet) };
+      }
+      return { rev: have + 1 };
+    });
+  } catch (error) {
+    console.error(`save failed for ${c.wallet.slice(0, 8)}: ${error.message}`);
+    out = { error: true };
+  }
+  if (!players.has(p.id)) return;
+  if (out.error) send(p, { t: "save_failed" });
+  else if (out.why) {
+    send(p, { t: "save_refused", why: out.why, rev: out.rec?.rev ?? 0, data: out.rec?.data ?? null });
+    console.log(`#${p.id} ${p.name}: save refused (${out.why})`);
+  } else send(p, { t: "saved", rev: out.rev });
+}
+
 async function setLook(p, look) {
   const shown = await allowedLook(look, p.wallet);
   if (players.has(p.id)) p.look = shown;
@@ -300,6 +389,7 @@ async function onMessage(p, msg) {
       console.log(`join #${p.id} ${p.name}${p.wallet ? " " + p.wallet.slice(0, 8) : ""} (${countReady()} online)`);
       const now = process.env.ORE_EVENT_NOW;
       if (now && ORE_EVENTS[now] && ![...events.values()].some((e) => e.ore === now)) startEvent(now);
+      await openCloud(p);
       return;
     }
     case "s":
@@ -358,7 +448,15 @@ async function onMessage(p, msg) {
         if (players.has(p.id)) replaceOthers(p);
         await setLook(p, msg.look);
         if (players.has(p.id)) broadcast({ t: "update", id: p.id, name: p.name, guest: p.guest, look: p.look });
+        if (players.has(p.id)) await openCloud(p);
       });
+      return;
+    }
+    case "save": {
+      // the game's whole save, made from server copy `rev` (see openCloud)
+      const rev = Number(msg.rev);
+      if (!p.ready || !p.cloud || p.cloud.wallet !== p.wallet || !Number.isSafeInteger(rev) || rev < 0) return;
+      queueSave(p, rev, msg.data);
       return;
     }
   }
@@ -525,7 +623,7 @@ const server = createServer(async (req, res) => {
   }
 });
 
-const wss = new WebSocketServer({ server, path: "/ws", maxPayload: 8 * 1024 });
+const wss = new WebSocketServer({ server, path: "/ws", maxPayload: 64 * 1024 });   // a save is the biggest message
 
 wss.on("connection", (ws, req) => {
   if (players.size >= MAX_PLAYERS) {
@@ -572,6 +670,7 @@ wss.on("connection", (ws, req) => {
   ws.on("close", () => {
     players.delete(p.id);
     for (const w of Object.values(p.waits || {})) clearTimeout(w.timer);
+    flushSave(p).catch((error) => console.error(error));          // a save still waiting its turn is written now
     if (p.strikes) console.log(`#${p.id} ${p.name}: ${p.strikes} moves pulled back (too fast)`);
     if (p.ready) {
       broadcast({ t: "leave", id: p.id });
@@ -595,5 +694,6 @@ setInterval(() => {
 
 server.listen(PORT, () => {
   console.log(`Club Impz beta on http://localhost:${PORT} (multiplayer on /ws)`);
+  console.log(store ? `Saves of signed-in players are kept in ${store.kind}.` : "Server saving is off: games keep their saves on the device.");
   if (!existsSync(join(WEB_ROOT, "index.html"))) console.warn(`No web build at ${WEB_ROOT} yet: run \`npm run export\` in web-wallet.`);
 });

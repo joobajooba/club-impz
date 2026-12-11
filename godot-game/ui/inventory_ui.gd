@@ -250,6 +250,9 @@ func _build_test_tools() -> void:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 6)
 	vbox.add_child(row)
+	# Not while the server keeps the save (Save.cloud_on): it would refuse the jump (docs/server_saving.md).
+	row.visible = not Save.cloud_on
+	Save.cloud_changed.connect(func(): row.visible = not Save.cloud_on)
 	row.add_child(UIKit.label("TEST:", UIKit.MUTED, 13))
 	for t in [["Refill energy", Inventory.test_refill_energy], ["+20 every raw item", Inventory.test_add_raw],
 			["Clear inventory", Inventory.test_clear_items],

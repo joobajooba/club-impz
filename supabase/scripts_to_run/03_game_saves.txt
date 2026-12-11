@@ -1,0 +1,23 @@
+-- Saves for the Club Impz game, kept by the game server (2026-12-11; docs/server_saving.md).
+-- Run once in the Supabase SQL editor. Safe to run again.
+--
+-- One row per signed-in wallet: the game's save (data), how many saves were accepted (rev), and the
+-- server's own notes (meta: the budgets that limit how fast a save may grow, and the first-save claim).
+-- Only the game server reads or writes it, with the project's secret key, set in Render's environment
+-- as SUPABASE_SERVICE_KEY (with SUPABASE_URL). Row-level security is on and there are no policies, and
+-- the public roles get no rights at all, so the website's and the game's public keys can't touch it.
+
+create table if not exists public.game_saves (
+  wallet     text primary key check (wallet ~ '^0x[0-9a-f]{40}$'),
+  rev        integer not null check (rev > 0),
+  data       jsonb not null,
+  meta       jsonb not null default '{}'::jsonb,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+alter table public.game_saves enable row level security;
+revoke all on table public.game_saves from anon, authenticated;
+
+-- Check (optional): how many saves there are, and the newest.
+-- select count(*), max(updated_at) from public.game_saves;
