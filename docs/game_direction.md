@@ -223,7 +223,7 @@ Holder bonuses scale with:
 1. **How many impz** the player owns, and
 2. The **imp tier** of those impz (Tier 3 is the strongest).
 
-Exact bonuses are **to be decided** and will go in `holder_bonuses.md`. Known so far:
+The bonuses by imp count are in `holder_bonuses.md` (D-149). Bonuses by imp tier are still **to be decided**. Known so far:
 
 - NFT skins and trait cosmetics (section 2).
 - An extremely rare chance to find a **mint token** (a random reward) while gathering any resource (section 5).

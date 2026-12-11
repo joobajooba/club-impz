@@ -83,6 +83,7 @@ The player level is the "how much have you played" track. Skills already show "h
 - **Checked on the server**, from the wallet's held Impz (`owned_imps`, `ACCOUNTS-AND-DATA.md`) at the moment the gather is accepted. If the wallet no longer holds an Imp, the bonus stops. XP already earned is kept.
 - Effect: Mining 100 takes about 71 days of nonstop play instead of 75.
 - This supersedes D-085's "never more power" for this one bonus. The rest of D-085 stands.
+- **D-149 (2026-12-10) adds Impz buffs on top:** +3.75% skill XP at 10, 40, 70 and 100 Impz, multiplied after the 5% (`holder_bonuses.md`). The 5% itself is unchanged.
 
 ### 3.5 Rested XP (Decided, D-141)
 

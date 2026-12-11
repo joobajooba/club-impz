@@ -600,17 +600,17 @@ func _set_coins(value: int) -> void:
 
 func sell(id: String, n: int) -> void:
 	n = mini(n, count(id))
-	var price := GameData.sell_price(id)
+	var price := HolderBuffs.sell_price(id)          # with the wallet's Impz buffs (D-149)
 	if n < 1 or price <= 0:
 		return
 	remove(id, n)
 	_set_coins(coins + price * n)
 
 
-## Buys n of an item from the merchant at GameData.buy_price (J00BA, 2026-11-15). False (with a message)
+## Buys n of an item from the merchant at GameData.buy_price (J00BA, 2026-11-15), less the wallet's Impz buffs (D-149). False (with a message)
 ## if it costs more than the coins held or a new item has no free slot.
 func buy(id: String, n: int) -> bool:
-	var price := GameData.buy_price(id)
+	var price := HolderBuffs.buy_price(id)
 	if n < 1 or price <= 0:
 		return false
 	if coins < price * n:

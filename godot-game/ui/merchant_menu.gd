@@ -160,8 +160,8 @@ func _build_info() -> Control:
 	v.add_child(UIKit.divider())
 
 	var have := Inventory.count(id)
-	var sell := GameData.sell_price(id)
-	var buy := GameData.buy_price(id)
+	var sell := HolderBuffs.sell_price(id)           # with the wallet's Impz buffs (D-149)
+	var buy := HolderBuffs.buy_price(id)
 	_info_row(v, "You have", str(have), Color.WHITE)
 	_info_row(v, "Merchant buys for", "%d coins each" % sell, UIKit.GOOD)
 	_info_row(v, "Merchant sells for", ("%d coins each" % buy) if buy > 0 else "Doesn't sell these", UIKit.RARE)
@@ -239,7 +239,7 @@ func _change_qty(d: int) -> void:
 ## Max: everything you hold (to sell it all); if you hold none, as many as your coins buy.
 func _max_qty() -> void:
 	var have := Inventory.count(_selected)
-	var price := GameData.buy_price(_selected)
+	var price := HolderBuffs.buy_price(_selected)
 	_qty = clampi(have if have > 0 else (Inventory.coins / price if price > 0 else 1), 1, 999)
 	_refresh()
 
