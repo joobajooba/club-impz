@@ -12,10 +12,11 @@
 // base Imp (game_direction.md section 2). Nothing here touches the database or holds a secret.
 //
 // Settings (environment): PORT (8080), WEB_ROOT (../godot-game/export/web), SITE (https://www.impz.club),
-// MAX_PLAYERS (100).
+// MAX_PLAYERS (100), IP_HEADER (cf-connecting-ip on Render, else none: see addressOf),
+// FRAME_ANCESTORS (who may frame the game: 'self' and impz.club).
 import { createReadStream, existsSync, readFileSync, statSync } from "node:fs";
 import { createServer } from "node:http";
-import { dirname, extname, join, normalize, resolve } from "node:path";
+import { dirname, extname, join, normalize, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { WebSocketServer } from "ws";
 import { cleanChat, checkChat } from "./chat_filter.mjs";
@@ -63,7 +64,8 @@ const WALLET = /^0x[0-9a-f]{40}$/;
 const TYPES = {
   ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".wasm": "application/wasm",
   ".pck": "application/octet-stream", ".png": "image/png", ".svg": "image/svg+xml", ".json": "application/json",
-  ".ico": "image/x-icon",
+  ".ico": "image/x-icon", ".css": "text/css; charset=utf-8", ".mjs": "text/javascript; charset=utf-8",
+  ".webmanifest": "application/manifest+json", ".txt": "text/plain; charset=utf-8",
 };
 
 // Trait ids the game knows (built by build scripts/export_imp_customizer.py), to refuse made-up ones.
@@ -387,11 +389,34 @@ setInterval(() => {
 
 // --- http ---------------------------------------------------------------------------------------
 
-// The player's address. Render's proxy puts the address it saw first in X-Forwarded-For; without a
-// proxy (local runs) it is the socket's own.
+// The player's address, for the per-address limits. X-Forwarded-For can't be trusted on its own: Render
+// only appends to it, so its first entry is whatever the client wrote. On Render, Cloudflare sits in
+// front and sets CF-Connecting-IP to the address it saw, replacing anything the client sent, so that is
+// used (IP_HEADER names another header for another host). If it is ever missing there, the first
+// X-Forwarded-For entry is the fallback, so a change on Render's side can't put every player behind one
+// address. Without a proxy (local runs) it is the socket's own. The first use of each source is logged
+// (the source, never the address) so the setup can be checked in Render's logs.
+const IP_HEADER = (process.env.IP_HEADER || (process.env.RENDER ? "cf-connecting-ip" : "")).toLowerCase();
+const ipSources = new Set();
 function addressOf(req) {
-  const fwd = String(req.headers["x-forwarded-for"] || "").split(",")[0].trim();
-  return fwd || req.socket.remoteAddress || "?";
+  let ip = "", source = "socket";
+  if (IP_HEADER) {
+    ip = String(req.headers[IP_HEADER] || "").trim();
+    source = IP_HEADER;
+    if (!ip) {
+      ip = String(req.headers["x-forwarded-for"] || "").split(",")[0].trim();
+      source = `x-forwarded-for (no ${IP_HEADER})`;
+    }
+  }
+  if (!ip) {
+    ip = req.socket.remoteAddress || "?";
+    source = "socket";
+  }
+  if (!ipSources.has(source)) {
+    ipSources.add(source);
+    console.log(`client address from: ${source}`);
+  }
+  return ip;
 }
 
 // Counts per address in a rolling minute (connections, API calls).
@@ -431,8 +456,19 @@ async function proxy(req, res, url) {
 // Static files. A ready-made .gz next to a file (made by the Dockerfile) is sent when the browser
 // accepts gzip; ETags let a returning player skip the big download when nothing changed.
 function serveFile(req, res, url) {
-  const file = normalize(join(WEB_ROOT, decodeURIComponent(url.pathname === "/" ? "/index.html" : url.pathname)));
-  if (!file.startsWith(WEB_ROOT) || !existsSync(file) || !statSync(file).isFile() || file.endsWith(".gz")) {
+  let path;
+  try {
+    path = decodeURIComponent(url.pathname === "/" ? "/index.html" : url.pathname);
+  } catch {
+    path = "";                         // a broken %-escape
+  }
+  if (!path || path.includes("\0")) {
+    res.writeHead(400, { "Content-Type": "text/plain" }).end("Bad request");
+    return;
+  }
+  // Inside WEB_ROOT only: the separator matters, or /app/web would also let through /app/web2.
+  const file = normalize(join(WEB_ROOT, path));
+  if (!file.startsWith(WEB_ROOT + sep) || !existsSync(file) || !statSync(file).isFile() || file.endsWith(".gz")) {
     res.writeHead(404, { "Content-Type": "text/plain" }).end("Not found");
     return;
   }
@@ -456,7 +492,19 @@ function serveFile(req, res, url) {
   else createReadStream(gz || file).pipe(res);
 }
 
+// Sent with every response. The CSP doesn't limit where scripts and connections come from: the Glyph
+// wallet (glyph-wallet.js) loads and talks to its own services, and a tighter list can't be checked
+// without a real wallet sign-in. It does stop other sites framing the game (only FRAME_ANCESTORS may:
+// this server and impz.club by default), plugins, and a page-injected <base> redirecting the files.
+const FRAME_ANCESTORS = process.env.FRAME_ANCESTORS || "'self' https://impz.club https://www.impz.club";
+const SECURITY_HEADERS = {
+  "Content-Security-Policy": `frame-ancestors ${FRAME_ANCESTORS}; object-src 'none'; base-uri 'self'`,
+  "X-Content-Type-Options": "nosniff",
+  "Referrer-Policy": "strict-origin-when-cross-origin",
+};
+
 const server = createServer(async (req, res) => {
+  for (const [name, value] of Object.entries(SECURITY_HEADERS)) res.setHeader(name, value);
   const url = new URL(req.url, "http://localhost");
   try {
     if (url.pathname === "/healthz") {
