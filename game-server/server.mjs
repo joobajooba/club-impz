@@ -24,7 +24,7 @@ import { dirname, extname, join, normalize, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { WebSocketServer } from "ws";
 import { cleanChat, checkChat } from "./chat_filter.mjs";
-import { checkSave, loadPrices, openStore } from "./saves.mjs";
+import { checkSave, loadPrices, openStore, settle } from "./saves.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT || process.argv[2] || 8080);   // `node server.mjs 8060` works too
@@ -107,19 +107,30 @@ async function checkAccount(wallet, session) {
   }
 }
 
-const traitCache = new Map();          // wallet -> { at, traits }
-async function walletTraits(wallet) {
-  const hit = traitCache.get(wallet);
-  if (hit && Date.now() - hit.at < 5 * 60 * 1000) return hit.traits;
+// What a wallet holds, from impz.club (it reads the Imp contract): { at, traits, imps } with imps the token
+// ids, or null if impz.club didn't answer with a list. Kept 5 minutes.
+const walletCache = new Map();         // wallet -> { at, traits, imps }
+async function walletData(wallet) {
+  const hit = walletCache.get(wallet);
+  if (hit && Date.now() - hit.at < 5 * 60 * 1000) return hit;
   try {
     const res = await fetch(`${SITE}/api/imps?wallet=${wallet}`, { signal: AbortSignal.timeout(15000) });
     const data = await res.json();
-    const traits = res.ok && data && typeof data.traits === "object" ? data.traits : {};
-    traitCache.set(wallet, { at: Date.now(), traits });
-    return traits;
+    const ok = res.ok && data && typeof data === "object";
+    const entry = {
+      at: Date.now(),
+      traits: ok && data.traits && typeof data.traits === "object" ? data.traits : {},
+      imps: ok && Array.isArray(data.imps) ? data.imps.map(String) : null,
+    };
+    walletCache.set(wallet, entry);
+    return entry;
   } catch {
-    return {};
+    return { at: 0, traits: {}, imps: null };
   }
+}
+
+async function walletTraits(wallet) {
+  return (await walletData(wallet)).traits;
 }
 
 // The look other players see: each trait must exist and be held by the player's checked wallet.
@@ -310,13 +321,39 @@ async function openCloud(p) {
   try {
     const rec = await withWallet(wallet, () => store.get(wallet));
     if (!players.has(p.id) || p.wallet !== wallet) return;
-    p.cloud = { wallet, pending: null, last: 0, timer: null };
+    p.cloud = { wallet, pending: null, last: 0, timer: null, imps: rec?.meta?.imps || {} };
     send(p, { t: "cloud", wallet, rev: rec?.rev ?? 0, data: rec?.data ?? null });
   } catch (error) {
     console.error(`save load failed for ${wallet.slice(0, 8)}: ${error.message}`);
     send(p, { t: "cloud", off: true, why: "unavailable" });
+    return;
   }
+  await checkHoldings(p);
 }
+
+// The holder steps (docs/holder_progress.md): how many Impz the wallet holds and how many have settled,
+// sent as {t: "buffs", impz, settled, next_in} after sign-in and every HOLDINGS_EVERY_MS. The first-seen times
+// go into the record (meta.imps) with the next save, or straight away if the record exists.
+const HOLDINGS_EVERY_MS = 10 * 60 * 1000;
+async function checkHoldings(p) {
+  const c = p.cloud;
+  if (!c) return;
+  const w = await walletData(c.wallet);
+  if (!players.has(p.id) || p.cloud !== c || !w.imps) return;   // impz.club didn't answer: keep what we had
+  const h = settle(c.imps, w.imps, Math.floor(Date.now() / 1000));
+  const changed = JSON.stringify(h.seen) !== JSON.stringify(c.imps);
+  c.imps = h.seen;
+  send(p, { t: "buffs", impz: h.impz, settled: h.settled, next_in: h.next_in });
+  if (!changed) return;
+  await withWallet(c.wallet, async () => {
+    const rec = await store.get(c.wallet);
+    if (rec) await store.put(c.wallet, { ...rec, meta: { ...rec.meta, imps: c.imps } }, rec.rev);
+  }).catch((error) => console.error(`holdings save failed for ${c.wallet.slice(0, 8)}: ${error.message}`));
+}
+
+setInterval(() => {
+  for (const p of players.values()) if (p.cloud) checkHoldings(p).catch((error) => console.error(error));
+}, HOLDINGS_EVERY_MS).unref();
 
 function queueSave(p, rev, data) {
   const c = p.cloud;
@@ -345,6 +382,7 @@ async function flushSave(p) {
       if (job.rev !== have) return { why: "stale", rec };
       const res = checkSave(rec, job.data, Math.floor(Date.now() / 1000), PRICES);
       if (!res.ok) return { why: res.why, rec };
+      res.meta.imps = c.imps;                                     // the settled Impz' first-seen times
       if (!(await store.put(c.wallet, { rev: have + 1, data: job.data, meta: res.meta }, have))) {
         return { why: "stale", rec: await store.get(c.wallet) };
       }

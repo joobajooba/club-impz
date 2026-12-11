@@ -160,7 +160,7 @@ func _build_info() -> Control:
 	v.add_child(UIKit.divider())
 
 	var have := Inventory.count(id)
-	var sell := HolderBuffs.sell_price(id)           # with the wallet's Impz buffs (D-149)
+	var sell := HolderBuffs.sell_price(id)           # with any merchant steps on the holder ladder (none in holder_progress.md)
 	var buy := HolderBuffs.buy_price(id)
 	_info_row(v, "You have", str(have), Color.WHITE)
 	_info_row(v, "Merchant buys for", "%d coins each" % sell, UIKit.GOOD)
