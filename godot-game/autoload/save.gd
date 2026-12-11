@@ -8,10 +8,27 @@ extends Node
 ## is connected (Api, ACCOUNTS-AND-DATA section 9), the server keeps the real copy and every change
 ## goes through a server function; this file is then only for playing offline.
 ## Ids the game no longer knows are dropped on load, so an old save never breaks a newer build.
+##
+## Saving on the server, step 1 (docs/server_saving.md, Proposed; BUILD-ROADMAP M6): when the player signs in
+## and the game server keeps saves, Net passes on the server's copy (on_server) and every write is sent
+## there too, one at a time. The file remembers which wallet and which server copy (`cloud.rev`) it was last
+## in step with, so: offline play on that wallet goes up next time; a guest's progress is claimed by the
+## first wallet that signs in with no save yet; another wallet's progress is never copied across. Before
+## the server's copy replaces this one, the old file is kept as user://save_backup.json.
 
 const FILE := "user://save.json"
+const BACKUP := "user://save_backup.json"
 const VERSION := 1
 const DELAY := 1.0           # seconds of quiet before writing, so a burst of changes is one write
+
+signal cloud_changed                     # cloud_on turned on or off
+var cloud := {wallet = "", rev = 0}      # the server copy this save was last in step with
+var cloud_on := false                    # the server keeps this player's save right now
+## How a save goes to the server: (rev, data). Net.send_save; the test swaps it.
+var send_cloud: Callable = func(rev: int, data: Dictionary) -> void: Net.send_save(rev, data)
+var _cloud_json := ""                    # the state the server has ("" = unknown: send the next write)
+var _sent_json := ""                     # the state waiting for the server's answer ("" = none)
+var _resend := false                     # something changed while waiting
 
 ## The title and emblem equipped on the player profile (ids, "" = none). Kept here rather than in the
 ## ProfileMenu autoload so they are loaded before any menu or the HUD reads them.
@@ -71,11 +88,18 @@ var enabled := true
 
 func write() -> void:
 	_timer.stop()
-	if not enabled:
-		return
-	var f := FileAccess.open(FILE, FileAccess.WRITE)
+	var data := state()
+	if enabled:
+		_write_file(FILE, data)
+	_send_cloud(data)
+
+
+func _write_file(path: String, data: Dictionary) -> void:
+	var f := FileAccess.open(path, FileAccess.WRITE)
 	if f:
-		f.store_string(JSON.stringify(state()))
+		var file := data.duplicate()
+		file.cloud = cloud
+		f.store_string(JSON.stringify(file))
 
 
 func read() -> void:
@@ -87,6 +111,89 @@ func read() -> void:
 	var data = json.data
 	if not data is Dictionary or int(data.get("version", 0)) != VERSION:
 		return
+	_apply(data)
+	var c = data.get("cloud", {})
+	if c is Dictionary:
+		cloud = {wallet = str(c.get("wallet", "")).to_lower(), rev = maxi(0, int(c.get("rev", 0)))}
+
+
+# --- the server's copy (Net calls on_server) -------------------------------------------------------
+
+func on_server(msg: Dictionary) -> void:
+	match str(msg.get("t", "")):
+		"cloud":
+			_sent_json = ""
+			_resend = false
+			if msg.get("off", false):
+				_set_cloud(false)
+				return
+			var wallet := str(msg.get("wallet", "")).to_lower()
+			var rev := int(msg.get("rev", 0))
+			var data = msg.get("data")
+			var in_step: bool = cloud.wallet == wallet and int(cloud.rev) == rev
+			_cloud_json = ""                          # send this game's state next, unless the server's is loaded
+			if data is Dictionary and not in_step:    # the server's copy is newer, or this file is another wallet's
+				_replace(data)
+			elif data == null and cloud.wallet != "" and cloud.wallet != wallet:
+				_replace({version = VERSION})         # another wallet's progress: this wallet starts fresh
+			cloud = {wallet = wallet, rev = rev}
+			_set_cloud(true)
+			write()
+		"saved":
+			cloud.rev = int(msg.get("rev", cloud.rev))
+			_cloud_json = _sent_json
+			_sent_json = ""
+			_resend = false
+			write()                                   # keeps the new rev in the file; sends again if it changed meanwhile
+		"save_refused":
+			_sent_json = ""
+			_resend = false
+			var data = msg.get("data")
+			_replace(data if data is Dictionary else {version = VERSION})
+			cloud.rev = int(msg.get("rev", 0))
+			Inventory.message.emit("Loaded your saved progress from the server." if str(msg.get("why", "")) == "stale"
+					else "The server couldn't accept that save, so its last copy is loaded.")
+			write()
+		"save_failed":                                # the server couldn't reach its store: try with the next change
+			_sent_json = ""
+			if _resend:
+				_resend = false
+				write()
+
+
+func _send_cloud(data: Dictionary) -> void:
+	if not cloud_on:
+		return
+	var text := JSON.stringify(data)
+	if text == _cloud_json:
+		return
+	if _sent_json != "":
+		_resend = true                                # one at a time: goes when the answer comes
+		return
+	_sent_json = text
+	send_cloud.call(int(cloud.rev), data)
+
+
+func _set_cloud(on: bool) -> void:
+	if cloud_on != on:
+		cloud_on = on
+		cloud_changed.emit()
+
+
+## Loads a save over the one in play, keeping the old one in BACKUP first. The menus and the HUD redraw.
+func _replace(data: Dictionary) -> void:
+	if enabled:
+		_write_file(BACKUP, state())
+	_apply(data)
+	_cloud_json = JSON.stringify(state())
+	Inventory.coins_changed.emit(Inventory.coins)
+	Inventory.held_changed.emit(Inventory.held[Inventory.in_hand])
+	Stable.changed.emit()
+	Progress.changed.emit()
+	profile_changed.emit()
+
+
+func _apply(data: Dictionary) -> void:
 	_apply_inventory(data.get("inventory", {}))
 	_apply_stable(data.get("stable", {}))
 	var prog = data.get("progress", {})
@@ -102,6 +209,9 @@ func read() -> void:
 
 
 func _apply_inventory(inv: Dictionary) -> void:
+	for kind in GameData.TOOL_KINDS:                      # from the starting tools, as on a new game
+		Inventory.owned[kind] = [GameData.tools_of[kind][0].id]
+		Inventory.held[kind] = Inventory.owned[kind][0]
 	var items := {}
 	for id in inv.get("items", {}):
 		if (GameData.items.has(id) or GameData.tools.has(id)) and int(inv.items[id]) > 0:   # tools: the unequipped ones
