@@ -100,6 +100,9 @@ func _ready() -> void:
 	var quest_menu: CanvasLayer = preload("res://ui/quest_menu.gd").new()   # the princess's quests: E at her (J00BA, 2026-11-28)
 	quest_menu.name = "quest_menu"
 	add_child(quest_menu)
+	var jester_menu: CanvasLayer = preload("res://ui/jester_menu.gd").new()   # the jester beside her: blank for now (2026-12-12)
+	jester_menu.name = "jester_menu"
+	add_child(jester_menu)
 	var start: String = args.get("world", "hub")
 	busy = true
 	player.frozen = true

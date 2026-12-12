@@ -1,8 +1,8 @@
 extends CanvasLayer
 ## Settings (game_menus.md section 3.4), as the Settings autoload: the gear button left of Profile in
 ## the top-right corner, and a window with three tabs:
-## - Options: fullscreen, shadows, camera field of view, text style (pixel or Arial), mouse sensitivity,
-##   invert camera up/down,
+## - Options: fullscreen, shadows, camera field of view, text style (pixel or Arial), text size (small, medium,
+##   large), mouse sensitivity, invert camera up/down,
 ## - Sound: a volume slider per audio bus (Master, Music, Effects, Ambient, Interface) and Mute all,
 ## - Controls: help listing every key, read from the Input Map so it always matches the real bindings.
 ## Esc opens it when no other menu is open, and closes it. Values save to user://settings.cfg (this device).
@@ -17,6 +17,14 @@ const FILE := "user://settings.cfg"
 ## can't be shipped in the game).
 const FONTS := {"pixel": "res://ui/fonts/PixelifySans.ttf", "arial": "res://ui/fonts/Arimo.ttf"}
 const FONT_NAMES := {"pixel": "Pixel", "arial": "Arial"}
+## Text size (the user, 2026-12-12): every menu and HUD text size times this. Medium is the size the game was
+## built at. Each Control's own font sizes are kept in TEXT_BASE meta, so switching back gives them exactly.
+const TEXT_SIZES := {"small": 0.85, "medium": 1.0, "large": 1.25}
+const TEXT_SIZE_NAMES := {"small": "Small", "medium": "Medium", "large": "Large"}
+const FONT_SIZE_KEYS := ["font_size", "normal_font_size", "bold_font_size", "italics_font_size",
+	"bold_italics_font_size", "mono_font_size", "title_font_size"]
+const TEXT_BASE := "text_base_sizes"
+const DEFAULT_FONT_SIZE := 16
 const BUSES := ["Master", "Music", "Effects", "Ambient", "Interface"]
 const BUS_HELP := {
 	"Master": "Everything", "Music": "Songs", "Effects": "Mining, crafting, footsteps",
@@ -45,6 +53,8 @@ const CONTROLS := [
 var fullscreen := false
 var shadows := true
 var text_font := "pixel"         # a key of FONTS
+var text_size := "medium"        # a key of TEXT_SIZES
+var _size_shown := "medium"
 var _font_shown := ""
 var fov := 62.0
 var mouse_sensitivity := 1.0      # times the controller's own orbit_sensitivity
@@ -94,6 +104,7 @@ func _apply() -> void:
 	for sun in get_tree().root.find_children("*", "DirectionalLight3D", true, false):
 		_apply_shadows(sun)
 	_apply_font()
+	_apply_text_size()
 	changed.emit()          # the player's camera reads fov, mouse_sensitivity and invert_y (imp_player.gd)
 
 
@@ -116,6 +127,35 @@ func _apply_font() -> void:
 func _on_node_added(node: Node) -> void:
 	if node is DirectionalLight3D:      # a world just loaded: its sun follows the Shadows option
 		_apply_shadows.call_deferred(node)
+	elif node is Control and text_size != "medium":   # a menu or label just built: its text follows Text size
+		_scale_text(node)
+
+
+## Every menu and label: the default size, then each Control's own sizes, times the Text size.
+func _apply_text_size() -> void:
+	if text_size == _size_shown:
+		return
+	_size_shown = text_size
+	var f: float = TEXT_SIZES.get(text_size, 1.0)
+	ThemeDB.get_default_theme().default_font_size = roundi(DEFAULT_FONT_SIZE * f)
+	ThemeDB.fallback_font_size = roundi(DEFAULT_FONT_SIZE * f)
+	for c in get_tree().root.find_children("*", "Control", true, false):
+		_scale_text(c)
+	get_tree().root.propagate_notification(Control.NOTIFICATION_THEME_CHANGED)
+
+
+func _scale_text(c: Control) -> void:
+	var base: Dictionary = c.get_meta(TEXT_BASE, {})
+	if base.is_empty():
+		for key in FONT_SIZE_KEYS:
+			if c.has_theme_font_size_override(key):
+				base[key] = c.get_theme_font_size(key)
+		if base.is_empty():
+			return
+		c.set_meta(TEXT_BASE, base)
+	var f: float = TEXT_SIZES.get(text_size, 1.0)
+	for key in base:
+		c.add_theme_font_size_override(key, maxi(roundi(base[key] * f), 8))
 
 
 func _apply_shadows(light: DirectionalLight3D) -> void:
@@ -142,6 +182,7 @@ func reset() -> void:
 	fullscreen = false
 	shadows = true
 	text_font = "pixel"
+	text_size = "medium"
 	fov = 62.0
 	mouse_sensitivity = 1.0
 	invert_y = false
@@ -163,6 +204,9 @@ func _load() -> void:
 	text_font = str(cfg.get_value("options", "text_font", text_font))
 	if not FONTS.has(text_font):
 		text_font = "pixel"
+	text_size = str(cfg.get_value("options", "text_size", text_size))
+	if not TEXT_SIZES.has(text_size):
+		text_size = "medium"
 	fov = clampf(float(cfg.get_value("options", "fov", fov)), 45.0, 90.0)
 	mouse_sensitivity = clampf(float(cfg.get_value("options", "mouse_sensitivity", mouse_sensitivity)), 0.25, 3.0)
 	invert_y = bool(cfg.get_value("options", "invert_y", invert_y))
@@ -174,7 +218,7 @@ func _load() -> void:
 
 func _save() -> void:
 	var cfg := ConfigFile.new()
-	for key in ["fullscreen", "shadows", "text_font", "fov", "mouse_sensitivity", "invert_y", "reduce_motion"]:
+	for key in ["fullscreen", "shadows", "text_font", "text_size", "fov", "mouse_sensitivity", "invert_y", "reduce_motion"]:
 		cfg.set_value("options", key, get(key))
 	cfg.set_value("sound", "muted", muted)
 	for bus in BUSES:
@@ -245,6 +289,7 @@ func _render_options() -> void:
 	_toggle_row("Fullscreen", "fullscreen")
 	_toggle_row("Shadows", "shadows", "Turn off for more speed on slow computers.")
 	_choice_row("Text style", "text_font", FONT_NAMES, "Pixel is the game's own font; Arial is plainer and easier to read.")
+	_pick_row("Text size", "text_size", TEXT_SIZE_NAMES, "Medium is the normal size.")
 	_slider_row("Field of view", fov, 45.0, 90.0, 1.0, func(v): set_value("fov", v), func(v): return "%d°" % int(v))
 	_heading("Camera")
 	_slider_row("Mouse sensitivity", mouse_sensitivity, 0.25, 3.0, 0.05, func(v): set_value("mouse_sensitivity", v),
@@ -350,6 +395,21 @@ func _choice_row(text: String, key: String, names: Dictionary, help := "") -> vo
 	var b := UIKit.button(str(names[keys[at]]), true, func(): set_value(key, keys[(at + 1) % keys.size()]); _refresh())
 	b.custom_minimum_size.x = 80
 	r.add_child(b)
+
+
+## One button per choice, the chosen one lit (Text size).
+func _pick_row(text: String, key: String, names: Dictionary, help := "") -> void:
+	var r := UIKit.row(_list)
+	r.add_child(_name_box(text, help))
+	for k in names:
+		var b := UIKit.button(str(names[k]), true, func(): set_value(key, k); _refresh())
+		b.toggle_mode = true
+		b.button_pressed = get(key) == k
+		if b.button_pressed:
+			for c in ["font_color", "font_pressed_color", "font_hover_color", "font_hover_pressed_color"]:
+				b.add_theme_color_override(c, UIKit.RARE)
+		b.custom_minimum_size.x = 80
+		r.add_child(b)
 
 
 func _slider_row(text: String, value: float, lo: float, hi: float, step: float, on_change: Callable, fmt: Callable, help := "") -> void:

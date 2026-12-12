@@ -68,6 +68,7 @@ func _ready() -> void:
 	Inventory.looted.connect(_on_looted)
 	Inventory.message.connect(_on_message)
 	Look.changed.connect(_redraw_portrait)
+	Settings.changed.connect(_redraw_portrait)     # a new text size or font resizes the card, which clears the portrait
 	if ProfileUI.account:
 		ProfileUI.account.changed.connect(_on_account)
 	Net.status_changed.connect(_on_account)
