@@ -23,13 +23,13 @@ const PLAYER_SOUND := "res://assets/sounds/level_up_player.wav"
 const ImpVisual := preload("res://scripts/player/imp_visual.gd")
 const AccountPanel := preload("res://ui/profile/account_panel.gd")
 const WalletBridge := preload("res://ui/profile/wallet_bridge.gd")
-const PORTRAIT := 62                          # px on screen
+const PORTRAIT := 72                          # px on screen (62 until 2026-12-12: the card was a little small)
 const PORTRAIT_FOV := 31.0
 const PORTRAIT_EYE := Vector3(0, 1.02, -1.6)  # the Imp faces -z
 const PORTRAIT_AIM := Vector3(0, 0.95, 0)
-const SLOT_SIZE := 50
+const SLOT_SIZE := 58                         # 50 until 2026-12-12
 const TOOLBAR := ["pickaxe", "sword", "axe", "sickle", "rod"]   # keys 1 to 5
-const SLOT_GAP := 6
+const SLOT_GAP := 7
 const CARD_WIDTH := 5 * SLOT_SIZE + 4 * SLOT_GAP   # the card is as wide as the tool bar
 
 var _card: PanelContainer
@@ -197,7 +197,7 @@ func _build_card() -> Control:
 	col.alignment = BoxContainer.ALIGNMENT_CENTER
 	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_child(col)
-	_name = UIKit.label("", Color.WHITE, 16)
+	_name = UIKit.label("", Color.WHITE, 18)
 	_name.add_theme_color_override("font_shadow_color", UIKit.OUTLINE)
 	_name.add_theme_constant_override("shadow_offset_x", 1)
 	_name.add_theme_constant_override("shadow_offset_y", 1)
@@ -205,7 +205,7 @@ func _build_card() -> Control:
 	_name.clip_text = true
 	_name.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	col.add_child(_name)
-	_title = UIKit.label("", UIKit.RARE, 12)             # the title equipped on the profile, if any
+	_title = UIKit.label("", UIKit.RARE, 13)             # the title equipped on the profile, if any
 	_title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_title.clip_text = true
 	_title.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -216,14 +216,14 @@ func _build_card() -> Control:
 	_level_row.add_theme_constant_override("separation", 5)
 	_level_row.mouse_filter = Control.MOUSE_FILTER_PASS  # its own tooltip; the click still opens the profile
 	col.add_child(_level_row)
-	_prestige_icon = UIKit.icon(null, 16)
+	_prestige_icon = UIKit.icon(null, 18)
 	_prestige_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_level_row.add_child(_prestige_icon)
-	_level_text = UIKit.label("", UIKit.RARE, 13)
+	_level_text = UIKit.label("", UIKit.RARE, 15)
 	_level_text.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_level_row.add_child(_level_text)
 	_xp_bar = ProgressBar.new()
-	_xp_bar.custom_minimum_size = Vector2(0, 8)
+	_xp_bar.custom_minimum_size = Vector2(0, 9)
 	_xp_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_xp_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_xp_bar.show_percentage = false
@@ -239,7 +239,7 @@ func _build_card() -> Control:
 	var coin := UIKit.pixel_icon(UIKit.COIN, UIKit.ENERGY)
 	coin.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	coin_row.add_child(coin)
-	_coins = UIKit.label("", UIKit.RARE, 14)
+	_coins = UIKit.label("", UIKit.RARE, 16)
 	_coins.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	coin_row.add_child(_coins)
 
@@ -251,7 +251,7 @@ func _build_card() -> Control:
 	bolt.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	energy_row.add_child(bolt)
 	_energy_bar = ProgressBar.new()
-	_energy_bar.custom_minimum_size = Vector2(0, 14)
+	_energy_bar.custom_minimum_size = Vector2(0, 16)
 	_energy_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_energy_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_energy_bar.max_value = GameData.ENERGY_MAX
@@ -260,8 +260,8 @@ func _build_card() -> Control:
 	_energy_bar.add_theme_stylebox_override("background", UIKit.bar_track())
 	_energy_bar.add_theme_stylebox_override("fill", UIKit.bar(UIKit.ENERGY))
 	energy_row.add_child(_energy_bar)
-	_energy_text = UIKit.label("", Color.WHITE, 12)
-	_energy_text.custom_minimum_size.x = 26
+	_energy_text = UIKit.label("", Color.WHITE, 14)
+	_energy_text.custom_minimum_size.x = 30
 	_energy_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_energy_text.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	energy_row.add_child(_energy_text)
@@ -523,7 +523,7 @@ func _build_toolbar() -> Control:
 		var icon := UIKit.icon(null, SLOT_SIZE - 14)
 		icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		slot.add_child(icon)
-		var key := UIKit.label(str(n), UIKit.MUTED, 11)       # the slot's key, in its top-left corner
+		var key := UIKit.label(str(n), UIKit.MUTED, 12)       # the slot's key, in its top-left corner
 		key.add_theme_color_override("font_outline_color", UIKit.OUTLINE)
 		key.add_theme_constant_override("outline_size", 4)
 		key.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -534,12 +534,12 @@ func _build_toolbar() -> Control:
 		slot.add_child(key_box)
 		_slots[kind] = {box = slot, icon = icon, key = key}
 
-	_tool_name = UIKit.label("", Color.WHITE, 13)
+	_tool_name = UIKit.label("", Color.WHITE, 14)
 	_tool_name.add_theme_color_override("font_outline_color", UIKit.OUTLINE)
 	_tool_name.add_theme_constant_override("outline_size", 4)
 	_tool_name.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	box.add_child(_tool_name)
-	var hint := UIKit.label("1-5 tools  ·  Click/E use  ·  I inventory  ·  B buffs", UIKit.MUTED, 12)
+	var hint := UIKit.label("1-5 tools  ·  Click/E use  ·  I inventory  ·  B buffs", UIKit.MUTED, 13)
 	hint.add_theme_color_override("font_outline_color", UIKit.OUTLINE)
 	hint.add_theme_constant_override("outline_size", 4)
 	hint.mouse_filter = Control.MOUSE_FILTER_IGNORE

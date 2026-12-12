@@ -4,8 +4,8 @@ extends CanvasLayer
 ##                 Enter starts typing (the Imp stands still meanwhile), Enter sends, Esc stops. At most 200
 ##                 characters; ChatFilter refuses slurs and abuse and stars out swearing (the server checks again).
 ##   World events  the comms: ore events starting and running out (OreEvents), and anything sent to event().
-## The box starts closed. The Chat button on the right edge (or Enter) opens it and counts what came in meanwhile;
-## the × button closes it again.
+## The box starts open when the player joins (the user, 2026-12-12); the × button closes it, and the Chat button on
+## the right edge (or Enter) opens it again, counting what came in meanwhile.
 
 const NAME_COLOR := Color("#ff4a4a")
 const TEXT_COLOR := Color.WHITE
@@ -250,7 +250,7 @@ func _build() -> void:
 	_panel.anchor_right = 1.0
 	_panel.anchor_top = 0.0
 	_panel.anchor_bottom = 1.0
-	_panel.offset_left = -376
+	_panel.offset_left = -426                         # 410 px wide (360 until 2026-12-12)
 	_panel.offset_right = -16
 	_panel.offset_top = 16 + UIKit.ICON_BUTTON + 10   # the full right side, under the Profile and gear buttons
 	_panel.offset_bottom = -16
@@ -265,13 +265,13 @@ func _build() -> void:
 	box.add_child(head)
 	for ch in ["global", "events"]:
 		var t := UIKit.button("", true, _set_channel.bind(ch))
-		t.custom_minimum_size = Vector2(0, 30)
-		t.add_theme_font_size_override("font_size", 13)
+		t.custom_minimum_size = Vector2(0, 32)
+		t.add_theme_font_size_override("font_size", 14)
 		head.add_child(t)
 		_tabs[ch] = t
 	head.add_child(UIKit.spacer())
 	var x := UIKit.button("×", true, close)
-	x.custom_minimum_size = Vector2(30, 30)
+	x.custom_minimum_size = Vector2(32, 32)
 	x.tooltip_text = "Close chat"
 	head.add_child(x)
 
@@ -280,13 +280,13 @@ func _build() -> void:
 	_log.scroll_following = true
 	_log.selection_enabled = false
 	_log.bbcode_enabled = false
-	_log.add_theme_font_size_override("normal_font_size", 14)
+	_log.add_theme_font_size_override("normal_font_size", 15)
 	_log.add_theme_color_override("default_color", TEXT_COLOR)
 	_log.add_theme_constant_override("outline_size", 4)
 	_log.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.7))
 	box.add_child(_log)
 
-	_events_hint = UIKit.label("World events are posted here as they happen.", SYSTEM_COLOR, 12)
+	_events_hint = UIKit.label("World events are posted here as they happen.", SYSTEM_COLOR, 13)
 	box.add_child(_events_hint)
 
 	_input_row = HBoxContainer.new()
@@ -296,20 +296,20 @@ func _build() -> void:
 	_entry.max_length = ChatFilter.MAX * 3   # over the limit is allowed in the box, but not sent
 	_entry.placeholder_text = "Press Enter to chat"
 	_entry.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_entry.add_theme_font_size_override("font_size", 14)
+	_entry.add_theme_font_size_override("font_size", 15)
 	_entry.add_theme_stylebox_override("normal", UIKit.slot(UIKit.SLOT, UIKit.OUTLINE, 1, 6.0))
 	_entry.add_theme_stylebox_override("focus", UIKit.slot(UIKit.SLOT, UIKit.GOLD, 1, 6.0))
 	_entry.text_submitted.connect(func(t): _send(t); _entry.release_focus())
 	_entry.text_changed.connect(_update_count)
 	_entry.gui_input.connect(_on_input_key)
 	_input_row.add_child(_entry)
-	_count = UIKit.label("", UIKit.SHORT, 12)
+	_count = UIKit.label("", UIKit.SHORT, 13)
 	_count.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	box.add_child(_count)
 	box.move_child(_count, _input_row.get_index())
 	_update_count("")
 	var send := UIKit.button("Send", true, func(): _send(_entry.text))
-	send.custom_minimum_size = Vector2(58, 32)
+	send.custom_minimum_size = Vector2(62, 34)
 	_input_row.add_child(send)
 
 	_open_button = UIKit.button("Chat", true, open)
@@ -323,5 +323,5 @@ func _build() -> void:
 	_open_button.offset_bottom = -16
 	_open_button.tooltip_text = "Open chat"
 	root.add_child(_open_button)
-	_panel.visible = false          # starts closed so the world is clear; Enter or the Chat button opens it
-	_open_button.visible = true
+	_panel.visible = true           # starts open when the player joins (2026-12-12); × closes it
+	_open_button.visible = false
