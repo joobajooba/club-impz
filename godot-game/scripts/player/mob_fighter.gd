@@ -8,8 +8,8 @@ extends Node
 ## the ground around it (scripts/world/dropped_item.gd: walk over them to pick them up):
 ## - 1 to 2 hides (more for bigger mobs), the hunting tier's raw item, made into leather at the tanning rack;
 ## - its trophy, at the tier's trophy chance (D-033 by tier) with the usual boosts (Inventory.rare_boost).
-## A kill costs the usual 5 energy (D-061) and gives hunting XP like gathering a hide (Progress.add_gather).
-## With no energy left the mob still falls, but drops nothing.
+## A kill costs the usual 5 energy (D-061) and counts toward the Hunting level, which goes by kills (D-152,
+## Progress.add_kill). With no energy left the mob still falls and counts, but drops nothing.
 ## Damage (Proposed): 10 for the Stone sword, +5 for each tier above it.
 
 const DROPPED := preload("res://scripts/world/dropped_item.gd")
@@ -98,6 +98,7 @@ func _loot(m: Node3D) -> void:
 	var row: Dictionary = GameData.tier_row("hunting", m.kind)
 	if row.is_empty():
 		return
+	Progress.add_kill(m.kind)
 	if Inventory.energy < GameData.GATHER_ENERGY:
 		Inventory.message.emit("Not enough energy: it dropped nothing")
 		return
@@ -112,9 +113,6 @@ func _loot(m: Node3D) -> void:
 	_drop(row.raw, hides, at, spread, 0)
 	if rare != "":
 		_drop(rare, 1, at, spread, 1)
-	var secs: float = Progress.BASE_SECONDS[clampi(tier, 1, 10) - 1]
-	for i in hides:
-		Progress.add_gather("hunting", row.raw, secs, rare if i == 0 else "")
 
 
 func _drop(id: String, n: int, at: Vector3, spread: float, k: int) -> void:
