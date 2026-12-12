@@ -27,6 +27,7 @@ var chopper: Node                 # scripts/player/tree_chopper.gd: chopping tre
 var miner: Node                   # scripts/player/ore_miner.gd: mining the ore veins
 var fisher: Node                  # scripts/player/fisher.gd: fishing at the spots on the water
 var shop: Node                    # scripts/player/shop_keeper.gd: E at a shop counter opens its menu
+var fighter: Node                 # scripts/player/mob_fighter.gd: the sword hits mobs (D-151)
 ## Footsteps (assets/sounds, made by build scripts/make_sounds.py): one per footfall of the walk, in the
 ## ground's sound for the biome underfoot; running steps are quicker, louder and a little higher.
 const STEP_SOUNDS := {
@@ -57,6 +58,9 @@ func _ready() -> void:
 	fisher = preload("res://scripts/player/fisher.gd").new()
 	fisher.name = "fisher"
 	add_child(fisher)
+	fighter = preload("res://scripts/player/mob_fighter.gd").new()
+	fighter.name = "mob_fighter"
+	add_child(fighter)
 	shop = preload("res://scripts/player/shop_keeper.gd").new()
 	shop.name = "shop_keeper"
 	add_child(shop)
@@ -98,6 +102,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()            # so the menu it opened doesn't see the same E
 			return
 		if not chopper.use() and not miner.use() and not fisher.use():   # E by a tree / vein / water: chop, mine, fish
+			if not visual.is_busy():
+				fighter.use()                            # sword: face the nearest mob, so the swing lands on it
 			visual.play_action(Inventory.in_hand)        # left click or E: swing the tool in hand
 	elif event.is_action_pressed("interact") and fisher.use():   # F fishes too (D-109)
 		get_viewport().set_input_as_handled()

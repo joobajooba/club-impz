@@ -65,27 +65,30 @@ const _PLANTS := [
 	["starmoss", "Starmoss", 5, "Clover_2", "#24549c", "#ffd84a"],
 ]
 
-## Hunting (D-032, D-033, D-068, D-071): [id, label, hides per leather, trophy id, trophy label,
-## body colour, mark colour, shape]. The shape picks a simple box creature: TEST art until the
-## Blockbench creatures exist (MODELS-BLOCKBENCH).
+## Hunting: the mobs out in the world (scripts/world/mob.gd), weakest first. J00BA 2026-12-12 (D-151): the sword
+## attacks mobs, and their drops are the hunting items, so the ladder is the world's nine mobs, not D-032's sixteen
+## animals. D-033, D-068, D-069 and D-071 carry over by tier. [id (the mob kind), label, hides per leather, trophy id,
+## trophy label, body colour, mark colour, raw label, made label, hit points (Proposed)]. Icons are TEST art
+## recoloured from the old animals' (build scripts/make_mob_item_icons.py).
 const _ANIMALS := [
-	["hare", "Hare", 2, "lucky_foot", "Lucky Foot", "#b4846c", "#e8d8c8", "hopper"],
-	["fox", "Fox", 2, "brush_tail", "Brush Tail", "#e4843c", "#f4f0e8", "quad"],
-	["boar", "Boar", 2, "boar_tusk", "Boar Tusk", "#6c543c", "#3c240c", "quad"],
-	["wolf", "Wolf", 3, "wolf_fang", "Wolf Fang", "#6c6c84", "#c8c8d8", "quad"],
-	["goldhorn_stag", "Goldhorn Stag", 3, "golden_antler", "Golden Antler", "#b4843c", "#ffd04a", "horned"],
-	["shadowcat", "Shadowcat", 3, "shadow_claw", "Shadow Claw", "#3c2454", "#9a6cff", "quad"],
-	["frostmane_yeti", "Frostmane Yeti", 4, "frozen_heart", "Frozen Heart", "#cce4fc", "#8484cc", "biped"],
-	["cinder_salamander", "Cinder Salamander", 4, "ember_scale", "Ember Scale", "#b42424", "#ff9a3c", "lizard"],
-	["voidstalker", "Voidstalker", 4, "void_eye", "Void Eye", "#2a1838", "#8a4cff", "quad"],
-	["starwyrm", "Starwyrm", 4, "star_horn", "Star Horn", "#24549c", "#ffd84a", "lizard"],
-	["stormhorn_ram", "Stormhorn Ram", 5, "thunder_curl", "Thunder Curl", "#6c8484", "#e8e070", "horned"],
-	["tidecrest_serpent", "Tidecrest Serpent", 5, "abyss_pearl", "Abyss Pearl", "#249c9c", "#e8f4f0", "serpent"],
-	["mossmane_behemoth", "Mossmane Behemoth", 5, "verdant_mane", "Verdant Mane", "#24843c", "#7a5a34", "biped"],
-	["crystalback_basilisk", "Crystalback Basilisk", 5, "prism_shard", "Prism Shard", "#840c6c", "#ff9ae4", "lizard"],
-	["sunfeather_griffin", "Sunfeather Griffin", 5, "sun_feather", "Sun Feather", "#cc9c54", "#fce4b4", "winged"],
-	["eclipse_dragon", "Eclipse Dragon", 5, "eclipse_crown", "Eclipse Crown", "#24243c", "#fce4b4", "winged"],
+	["pig", "Pig", 2, "curly_tail", "Curly Tail", "#e8a0a0", "#f6d0cc", "Pig Hide", "Pig Leather", 30],
+	["cow", "Cow", 2, "cow_horn", "Cow Horn", "#8a5a3a", "#f2ece0", "Cow Hide", "Cow Leather", 45],
+	["highland_cow", "Highland Cow", 2, "highland_horn", "Highland Horn", "#b8642c", "#e8c890", "Highland Cow Hide", "Highland Cow Leather", 70],
+	["wolf", "Wolf", 3, "wolf_fang", "Wolf Fang", "#6c6c84", "#c8c8d8", "Wolf Pelt", "Wolf Leather", 90],
+	["ogre", "Ogre", 3, "ogre_tusk", "Ogre Tusk", "#6a8a3a", "#c8b878", "Ogre Hide", "Ogre Leather", 160],
+	["pale_dragon", "Pale Dragon", 3, "frozen_heart", "Frozen Heart", "#cce4fc", "#8484cc", "Pale Dragon Scale", "Pale Dragonhide", 220],
+	["dragon", "Dark Dragon", 4, "dragon_eye", "Dragon Eye", "#2a2438", "#8a4cff", "Dark Dragon Scale", "Dark Dragonhide", 320],
+	["stone_golem", "Stone Golem", 4, "golem_core", "Golem Core", "#7c7c84", "#f0a040", "Golem Stoneskin", "Golem Plate", 420],
+	["ember_dragon", "Ember Dragon", 5, "ember_scale", "Ember Scale", "#b42424", "#ff9a3c", "Ember Dragon Scale", "Ember Dragonhide", 550],
 ]
+## Old hunting ids (D-032's animals) -> the new ones of the same place on the ladder, so saves keep what they had
+## (autoload/save.gd). Sixteen tiers fold into nine: old tier t becomes new tier ceil(t * 9 / 16).
+const _OLD_ANIMALS := ["hare", "fox", "boar", "wolf", "goldhorn_stag", "shadowcat", "frostmane_yeti", "cinder_salamander",
+		"voidstalker", "starwyrm", "stormhorn_ram", "tidecrest_serpent", "mossmane_behemoth", "crystalback_basilisk",
+		"sunfeather_griffin", "eclipse_dragon"]
+const _OLD_TROPHIES := ["lucky_foot", "brush_tail", "boar_tusk", "wolf_fang", "golden_antler", "shadow_claw", "frozen_heart",
+		"ember_scale", "void_eye", "star_horn", "thunder_curl", "abyss_pearl", "verdant_mane", "prism_shard", "sun_feather",
+		"eclipse_crown"]
 
 ## Lumbering (D-105, D-107, D-108): [id, label, logs per plank, rare label, model, bark, leaves].
 ## The model is a kit tree recoloured from the log picture; leaves of tiers 5 to 10 use that mining
@@ -174,7 +177,7 @@ const HILTS := {
 ## in code (ToolArt.part_icon) until the drawings in 6.2 exist.
 const FITTINGS := {
 	"nettle_cord": {label = "Nettle Cord", cost = {nettle_bundle = 1}, station = "drying_rack", skill = "foraging", colour = "#7a9a3a", shape = "cord"},
-	"hare_leather_strip": {label = "Hare Leather Strip", cost = {hare_leather = 1}, station = "tanning_rack", skill = "hunting", colour = "#b4846c", shape = "strip"},
+	"pig_leather_strip": {label = "Pig Leather Strip", cost = {pig_leather = 1}, station = "tanning_rack", skill = "hunting", colour = "#e8a0a0", shape = "strip"},
 	"tin_reel": {label = "Tin Reel", cost = {tin_ingot = 1}, station = "blacksmith", skill = "mining", colour = "#9eaab6", shape = "reel"},
 	"copper_reel": {label = "Copper Reel", cost = {copper_ingot = 1}, station = "blacksmith", skill = "mining", colour = "#e08a5a", shape = "reel"},
 	"bronze_reel": {label = "Bronze Reel", cost = {tin_ingot = 1, copper_ingot = 1}, station = "blacksmith", skill = "mining", colour = "#c0703c", shape = "reel"},
@@ -212,9 +215,8 @@ const STATIONS := {
 # --- battles (05-skirmish: Proposed, built as a TEST) -----------------------------
 
 const TYPES := ["Beast", "Fire", "Water", "Nature", "Frost", "Storm", "Shadow", "Light"]
-## Each animal's type, by hunting tier 1 to 16 (Proposed in 05).
-const ANIMAL_TYPES := ["Beast", "Fire", "Nature", "Beast", "Light", "Shadow", "Frost", "Fire",
-		"Shadow", "Light", "Storm", "Water", "Nature", "Frost", "Storm", "Shadow"]
+## Each animal's type, by hunting tier 1 to 9 (Proposed: 05 gave the old sixteen theirs, D-151 swapped the animals).
+const ANIMAL_TYPES := ["Nature", "Beast", "Storm", "Beast", "Water", "Frost", "Shadow", "Light", "Fire"]
 ## Attacking type -> [strong against (x2), resisted by (x0.5)] (Proposed in 05).
 const TYPE_CHART := {
 	"Beast": [[], []], "Fire": [["Nature", "Frost"], ["Water"]], "Water": [["Fire"], ["Nature", "Storm"]],
@@ -255,6 +257,7 @@ var tiers := {}
 ## item id -> {label, icon (path or ""), tier, skill, kind ("raw" / "made" / "rare" / "hilt" / "part")}.
 ## Hilts and parts also have {cost, station}; parts have {fitting, colour, shape} and, for working parts, {tool}.
 var items := {}
+var old_ids := {}               # old id -> this build's id (current_id); D-151
 ## tool id -> {id, kind, label, tier, reach, cost, hilt, colour fields}; tools_of[kind] is in tier order.
 ## Crafted tools that are assembled (not swords) also have {part, parts, returns}: see _build_parts.
 var tools := {}
@@ -276,6 +279,9 @@ func _init() -> void:
 	_build_parts()
 	for c in CRATES.values():                    # each crate's key is an item (kept in the grid, not sold)
 		items[c.key] = {label = c.key_label, icon = c.key_icon, tier = 0, skill = "", kind = "key"}
+	for old in old_ids.keys():                   # an id this build still has keeps its meaning (the new Wolf, Frozen Heart)
+		if items.has(old) or tools.has(old) or tier_row("hunting", old) != {}:
+			old_ids.erase(old)
 
 
 ## Crates (J00BA, 2026-11-21): a chest in the hub that opens with its own key, like a Minecraft server crate. E at the
@@ -302,7 +308,7 @@ const CRATES := {
 		{id = "obsidian_ore", n = 8, weight = 16.0, rarity = "uncommon"},
 		{id = "sapphire", n = 2, weight = 13.0, rarity = "uncommon"},
 		{id = "emerald", n = 1, weight = 11.0, rarity = "rare"},
-		{id = "golden_antler", n = 1, weight = 8.0, rarity = "rare"},
+		{id = "wolf_fang", n = 1, weight = 8.0, rarity = "rare"},   # the Golden Antler before D-151
 		{id = "titanite_ingot", n = 3, weight = 5.0, rarity = "epic"},
 		{id = "diamond", n = 1, weight = 2.0, rarity = "legendary"},
 	]},
@@ -428,14 +434,30 @@ func _build_hunting() -> void:
 		var a: Array = _ANIMALS[i]
 		var t := i + 1
 		var row := {id = a[0], label = a[1], tier = t, raw = a[0] + "_hide", made = a[0] + "_leather", rare = a[3],
-				rare_chance = 0.10 - 0.006 * i,                         # D-033
-				per = a[2], fuel = "", fuel_count = 0, body = a[5], mark = a[6], shape = a[7],
-				tame_with = (_PLANTS[i][0] if t <= 10 else "starmoss") + "_bundle",   # D-071
+				rare_chance = 0.10 - 0.006 * i,                         # D-033's ladder, by tier
+				per = a[2], fuel = "", fuel_count = 0, body = a[5], mark = a[6], shape = "quad", hp = a[9],
+				tame_with = _PLANTS[i][0] + "_bundle",                  # D-071
 				tame_chance = 0.50 - 0.03 * i, type = ANIMAL_TYPES[i]}
 		_add_tier("hunting", row)
-		_item(row.raw, a[1] + " hide", "hide_" + a[0], t, "hunting", "raw")
-		_item(row.made, a[1] + " leather", "leather_" + a[0], t, "hunting", "made")
+		_item(row.raw, a[7], "hide_" + a[0], t, "hunting", "raw")
+		_item(row.made, a[8], "leather_" + a[0], t, "hunting", "made")
 		_item(row.rare, a[4], "trophy_" + a[3], t, "hunting", "rare")
+	for i in _OLD_ANIMALS.size():
+		var now: Array = _ANIMALS[ceili((i + 1) * 9.0 / 16.0) - 1]
+		var was: String = _OLD_ANIMALS[i]
+		for suffix in ["_hide", "_leather", "_bow", "_bow_wrap"]:
+			if was != now[0]:
+				old_ids[was + suffix] = now[0] + suffix
+		if _OLD_TROPHIES[i] != now[3]:
+			old_ids[_OLD_TROPHIES[i]] = now[3]
+		if was != now[0]:
+			old_ids[was] = now[0]                                       # a tamed animal in the stable
+	old_ids["hare_leather_strip"] = "pig_leather_strip"
+
+
+## An id from an older build, as this build names it (D-151's hunting swap), or the id itself.
+func current_id(id: String) -> String:
+	return old_ids.get(id, id)
 
 
 func _build_lumbering() -> void:
@@ -514,7 +536,7 @@ func _add_tool(kind: String, metal: String, label: String, tier: int, reach: int
 ## The parts each crafted tool is assembled from (D-125) and the bag items they are (D-126). Adds to each
 ## crafted tool: `part` (its working part, paid for by its decided `cost`), `parts` (what assembly takes: that
 ## part, the hilt and the fittings) and `returns` (what taking it apart gives back, D-129). Fittings: metal
-## tools a Nettle Cord at tiers 2 to 5 and a Hare Leather Strip from 6; rods a cord and the Tin, Copper or
+## tools a Nettle Cord at tiers 2 to 5 and a Pig Leather Strip from 6 (the Hare Leather Strip before D-151); rods a cord and the Tin, Copper or
 ## Bronze reel; bows a Bow Stave and a cord. Starter tools have no parts (P7). Swords aren't in D-125, so
 ## they keep their old recipe at the anvil.
 func _build_parts() -> void:
@@ -545,7 +567,7 @@ func _build_parts() -> void:
 				_:
 					t.returns = t.hilt
 					t.parts[t.hilt] = 1
-					t.parts["nettle_cord" if t.tier <= 5 else "hare_leather_strip"] = 1
+					t.parts["nettle_cord" if t.tier <= 5 else "pig_leather_strip"] = 1
 
 
 ## True for a tool put together from parts at the workbench (not a starter tool, not a sword).

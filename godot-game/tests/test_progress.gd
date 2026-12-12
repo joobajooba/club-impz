@@ -50,7 +50,7 @@ func _check_item_xp() -> void:
 	# ores, gems and logs by the world's ladder (Mining.ORES, Lumbering.TREES), not GameData's item tiers
 	var want := {coal_ore = 20, diamond = 40, tin_ore = 32, ruby = 300, stellarite_ore = 2100, pine_log = 22, maple_log = 75,
 			worldbark_log = 2160, nettle = 17,
-			starmoss = 2114, minnow = 17, starfin_koi = 2114, hare_hide = 17, starwyrm_hide = 1974, tin_ingot = 0}
+			starmoss = 2114, minnow = 17, starfin_koi = 2114, pig_hide = 17, ember_dragon_hide = 1076, tin_ingot = 0}
 	for id in want:
 		_ok(GameData.items.has(id), "%s is an item" % id)
 		_ok(Progress.item_xp(id) == want[id], "%s gives %d skill XP (got %d)" % [id, want[id], Progress.item_xp(id)])
@@ -125,7 +125,7 @@ func _check_processing_and_crafts() -> void:
 	_ok(Progress.player_xp == 500, "a second craft of the same tool pays nothing")
 	_ok(Progress.craft_tier("stellarite_pickaxe") == 9, "the Stellarite pickaxe is tier 9")
 	_ok(Progress.craft_tier("ash_rod") == 1 and Progress.craft_tier("voidwood_rod") == 9, "Ash Rod 1 to Voidwood Rod 9")
-	_ok(Progress.craft_tier("fox_bow") == 1 and Progress.craft_tier("eclipse_dragon_bow") == 15, "Fox Bow 1 to Eclipse Dragon Bow 15")
+	_ok(Progress.craft_tier("cow_bow") == 1 and Progress.craft_tier("ember_dragon_bow") == 8, "Cow Bow 1 to Ember Dragon Bow 8")
 
 
 func _check_prestige() -> void:

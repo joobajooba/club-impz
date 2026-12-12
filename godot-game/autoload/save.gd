@@ -213,22 +213,25 @@ func _apply_inventory(inv: Dictionary) -> void:
 		Inventory.owned[kind] = [GameData.tools_of[kind][0].id]
 		Inventory.held[kind] = Inventory.owned[kind][0]
 	var items := {}
-	for id in inv.get("items", {}):
-		if (GameData.items.has(id) or GameData.tools.has(id)) and int(inv.items[id]) > 0:   # tools: the unequipped ones
-			items[id] = int(inv.items[id])
+	for old in inv.get("items", {}):
+		var id := GameData.current_id(str(old))           # an older build's id (D-151: the old hunting animals)
+		if (GameData.items.has(id) or GameData.tools.has(id)) and int(inv.items[old]) > 0:   # tools: the unequipped ones
+			items[id] = int(items.get(id, 0)) + int(inv.items[old])
 	Inventory.items = items
 	for kind in GameData.TOOL_KINDS:
 		var list: Array = Inventory.owned[kind]          # always keeps the free tier 1 tool
-		for id in inv.get("owned", {}).get(kind, []):
+		for old in inv.get("owned", {}).get(kind, []):
+			var id := GameData.current_id(str(old))
 			if GameData.tools.has(id) and GameData.tools[id].kind == kind and not id in list:
 				list.append(id)
 		list.sort_custom(func(a, b): return GameData.tools[a].tier < GameData.tools[b].tier)
-		var held: String = inv.get("held", {}).get(kind, "")
+		var held: String = GameData.current_id(str(inv.get("held", {}).get(kind, "")))
 		if held in list:
 			Inventory.held[kind] = held
 	var sockets := {}                                     # inlays (D-130, D-134); sync_tools drops those of tools not owned
-	for id in inv.get("sockets", {}):
-		var gem := str(inv.sockets[id])
+	for old in inv.get("sockets", {}):
+		var id := GameData.current_id(str(old))
+		var gem := GameData.current_id(str(inv.sockets[old]))
 		if GameData.tools.has(id) and GameData.items.has(gem):
 			sockets[id] = gem
 	Inventory.sockets = sockets
@@ -252,8 +255,8 @@ func _apply_inventory(inv: Dictionary) -> void:
 func _apply_stable(st: Dictionary) -> void:
 	var animals := []
 	for a in st.get("animals", []):
-		if a is Dictionary and GameData.tier_row("hunting", str(a.get("id", ""))) != {}:
-			animals.append({uid = int(a.uid), id = str(a.id), level = int(a.get("level", 1)), xp = int(a.get("xp", 0))})
+		if a is Dictionary and GameData.tier_row("hunting", GameData.current_id(str(a.get("id", "")))) != {}:
+			animals.append({uid = int(a.uid), id = GameData.current_id(str(a.id)), level = int(a.get("level", 1)), xp = int(a.get("xp", 0))})
 	Stable.animals = animals
 	var uids := animals.map(func(a): return a.uid)
 	Stable.follower = int(st.get("follower", -1)) if int(st.get("follower", -1)) in uids else -1
