@@ -1,15 +1,16 @@
 """Release day poster: "Club Impz, releasing today, 12/12/2026, play.impz.club" (J00BA, 2026-12-12).
 
-The first release poster (first_release_poster.py) with a launch title block: the same places, features and Impz.
+The first release poster (first_release_poster.py) with a launch title block and the same places and features. The
+heroes are three other Impz from the collection, in their 2D pixel art (J00BA: "use the pixel art impz instead, and
+change the impz traits"): #1327 in front, #1742 and #17 behind.
 
 Follows docs/posters.md: drawn on a 640 x 360 art canvas in the menu look
 (ui_kit.gd colours, gold bevelled frames, Pixelify Sans), then scaled x3 with
 nearest-neighbour to 1920 x 1080.
 
-    python tools/posters/release_day_poster.py         # 2D pixel Impz (the collection art)
-    python tools/posters/release_day_poster.py --3d    # 3D Impz (Blockbench renders)
+    python tools/posters/release_day_poster.py
 
-Writes docs/images/posters/release_day_poster.png, or release_day_poster_3d.png with --3d.
+Writes docs/images/posters/release_day_poster.png.
 The 3D renders come from tools/posters/render_impz.gd.
 """
 from pathlib import Path
@@ -19,8 +20,10 @@ import sys
 from PIL import Image, ImageDraw, ImageFont
 
 ROOT = Path(__file__).resolve().parents[2]
-HEROES_3D = "--3d" in sys.argv
-OUT = ROOT / ("docs/images/posters/release_day_poster_3d.png" if HEROES_3D else "docs/images/posters/release_day_poster.png")
+HEROES_3D = False                    # pixel art Impz only on this poster
+OUT = ROOT / "docs/images/posters/release_day_poster.png"
+GENERATIONS = ROOT / "godot-game/assets/sprites/implingz_generations"   # the whole collection, 640 x 640 (10x the art)
+HEROES = {"front": 1327, "left": 1742, "right": 17}
 RENDERS = ROOT / "docs/images/posters/first_release_impz_3d"
 FONT = ROOT / "tools/posters/fonts/LilitaOne-Regular.ttf"   # title and headers (SIL OFL, fonts/OFL.txt)
 SANS = ROOT / "godot-game/ui/fonts/Arimo.ttf"              # small labels (the game's plain "Arial" text style)
@@ -373,7 +376,7 @@ text(LX + LW / 2, 166, "PLAY FREE IN YOUR BROWSER", 9.5, MUTED, shadow=1, anchor
 
 def cut_out(path):
     """Key out the collection's flat purple background by flood fill from the edges."""
-    im = Image.open(path).convert("RGBA")
+    im = path if isinstance(path, Image.Image) else Image.open(path).convert("RGBA")
     p = im.load()
     w, h = im.size
 
@@ -401,9 +404,13 @@ if HEROES_3D:
                    (RENDERS / "diamond_158.png", LX + LW - 124, 188, 140),
                    (RENDERS / "cyan_111.png", LX + LW // 2 - 92, 168, 176)]
 else:
-    paste(cut_out(BODIES / "body_gold_408.png"), LX - 8, 330 - 134, 2)
-    paste(cut_out(BODIES / "body_diamond_158.png"), LX + LW - 120, 330 - 134, 2)
-    paste(cut_out(BODIES / "body_cyan_111.png"), LX + LW // 2 - 96, 172, 3)   # lower than first_release: clear of the address
+    def imp(n):
+        """Imp #n's collection picture brought back to its 64 x 64 art pixels (it is drawn 10x), unchanged."""
+        return cut_out(Image.open(GENERATIONS / f"{n}.png").convert("RGBA").resize((64, 64), Image.NEAREST))
+
+    paste(imp(HEROES["left"]), LX - 16, 330 - 134, 2)
+    paste(imp(HEROES["right"]), LX + LW - 112, 330 - 134, 2)
+    paste(imp(HEROES["front"]), LX + LW // 2 - 96, 166, 3)   # lower than first_release: clear of the address
 
 # ---------------------------------------------------------------- save
 
