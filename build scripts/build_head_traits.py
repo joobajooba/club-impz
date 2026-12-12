@@ -251,44 +251,139 @@ def slick():
     return t
 
 
+# ---- Hair HD pass (J00BA 2026-12-12): the Bob, Blonde and Afro paint at 2 px per unit (was 1), so each texel is
+# half a unit and the hair gets detail the old texture could not hold: single strands, a shine band, darker ends,
+# and tight coils on the Afro. The shapes are unchanged.
+
+def _face_uv(P, N):
+    """Two coordinates across the face: (x or z, y) on the sides and front, (x, z) on top and bottom."""
+    side = np.abs(N[..., 0]) > .5
+    up = np.abs(N[..., 1]) > .5
+    u = np.where(side, P[..., 2], P[..., 0])
+    v = np.where(up, P[..., 2], P[..., 1])
+    return u, v, up
+
+
+def _hash(a, b, k=0.):
+    return (np.sin(a * 12.9898 + b * 78.233 + k * 37.719) * 43758.5453) % 1
+
+
+def strands(amp=.10, period=1.5, wave=.35, jitter=.035):
+    """Hair strands, one texel wide: down the sides and front, out from the crown on top, each strand a slightly
+    different shade so it reads as many hairs, not stripes."""
+    def f(P, N, t):
+        u, v, up = _face_uv(P, N)
+        ang = np.arctan2(P[..., 0], P[..., 2] - 5) * 9        # on top, strands fan out from the crown
+        w = np.where(up, ang, u + wave * np.sin(v * .45 + u * .2))
+        k = np.floor(w / period)
+        line = ((w / period) % 1) < .34
+        return t - amp * line + jitter * (_hash(k, 3.1) - .5)
+    return f
+
+
+def sheen(y0, width=2.2, amt=.2):
+    """The bright band hair catches round its curve, on the sides, front and back only."""
+    def f(P, N, t):
+        band = np.exp(-((P[..., 1] - y0) / width) ** 2) * (np.abs(N[..., 1]) < .5)
+        u, v, up = _face_uv(P, N)
+        broken = .7 + .3 * (np.sin(u * 1.9) > -.3)            # broken by the strands, not one even stripe
+        return t + amt * band * broken
+    return f
+
+
+def ends(y_end, depth=3., amt=.16, period=1.5):
+    """Darker, pointed tips along the bottom edge: V notches one strand wide."""
+    def f(P, N, t):
+        u, v, up = _face_uv(P, N)
+        tri = np.abs(((u / period) % 1) - .5) * 2              # 0 at a strand's middle, 1 between strands
+        cut = (P[..., 1] - y_end) < depth * (.35 + .65 * tri)
+        return t - amt * (cut & ~up)
+    return f
+
+
+def coils(amp=.15, cell=3.):
+    """Coils, a jittered grid of rings three units (six texels) across: each lit on its upper left and shadowed on
+    its lower right like a little round curl, with a dark gap between curls."""
+    def f(P, N, t):
+        u, v, up = _face_uv(P, N)
+        off = np.where(np.abs(N[..., 0]) > .5, P[..., 0], np.where(up, P[..., 1], P[..., 2]))  # depth, so faces differ
+        a, b = np.floor(u / cell), np.floor(v / cell)
+        cu = (a + .3 + .4 * _hash(a, b, off.round())) * cell
+        cv = (b + .3 + .4 * _hash(b, a, off.round() + 1)) * cell
+        du, dv = (u - cu) / cell, (v - cv) / cell
+        d = np.hypot(du, dv)
+        lit = (-du + dv) / (d + 1e-6)                          # +1 toward the upper left
+        ring = (d > .16) & (d < .42)
+        return t + amp * ring * np.clip(lit, -1, 1) - .6 * amp * (d > .5)
+    return f
+
+
 def bob():
     t = Trait('head_bob')
+    t.PPU = 2
     pink = ['#590f2f', '#ce3677', '#ed5a99', '#f28ab6', '#f6b6d1']
-    dash = lambda P, N: (N[..., 2] > .5) & (np.abs(P[..., 1] - 89.5) < .55) & ((P[..., 0] % 4) < 2.5) & (np.abs(P[..., 0]) < 14)
-    sh = S(pink, c=(0, 84, 5), r=(19, 18, 19), base=.52, gain=.30, face=.10, decals=[(dash, pink, .98)], mods=[comb(.07, .5)])
+    dash = lambda P, N: (N[..., 2] > .5) & (np.abs(P[..., 1] - 89.5) < .5) & ((P[..., 0] % 4) < 2.5) & (np.abs(P[..., 0]) < 14)
+    sh = S(pink, c=(0, 84, 5), r=(19, 18, 19), base=.52, gain=.30, face=.10, decals=[(dash, pink, .98)],
+           mods=[strands(.11), sheen(87), ends(68, 3.5, .16)])
     shell(t, 'hair', 82, 92, sh)
     step(t, 'hair_2', 92, 96, 13, 9, 17.5, -7.5, sh)
     step(t, 'hair_3', 96, 99, 9, 8.5, 13.5, -3.5, sh)
     t.mirror('curtain', (15, 68, -.5), (18, 92, 19.5), sh)
     t.box('back', (-18, 68, -11.5), (18, 92, -.5), sh)
+    # HD shape (J00BA 2026-12-12): a fringe of locks over the forehead, a layer over the curtains, pointed ends
+    lock = S(pink, base=.54, gain=.26, face=.10, per_cube=True, decals=[(dash, pink, .98)], mods=[strands(.11), ends(82, 2., .14)])
+    for k, x in enumerate(np.arange(-15, 15, 3.)):
+        t.box(f'fringe_{k + 1}', (x, (82.5, 83.5, 82, 83)[k % 4], 19.5), (x + 3, 92, (20.5, 21)[k % 2]), lock)
+    t.mirror('layer', (18, 80, 1), (18.5, 92, 19), sh)
+    tip = S(pink, base=.46, gain=.26, face=.10, per_cube=True, mods=[strands(.11)])
+    for k, z in enumerate(np.arange(0, 19.5, 2.5)):
+        t.mirror(f'end_{k + 1}', (15.5, (66, 66.5, 67)[k % 3], z), (17.5, 68, z + 2), tip)
+    for k, x in enumerate(np.arange(-17.5, 17.5, 2.5)):
+        t.box(f'back_end_{k + 1}', (x, (66.5, 66, 67)[k % 3], -11), (x + 2, 68, -9), tip)
+    t.box('crown_l', (-8.5, 99, -3), (-.5, 99.5, 13), lock)
+    t.box('crown_r', (.5, 99, -3), (8.5, 99.5, 13), lock)
     return t
 
 
 def blonde():
     t = Trait('head_blonde')
+    t.PPU = 2
     gold = ['#c19205', '#dfaf0b', '#eabc0e', '#f7d65b', '#fbe79a']
+    hd = lambda y_end: [strands(.1, 1.5, .5), sheen(87), ends(y_end, 3., .14)]
     # parted in the middle, framing the face in a rounded arch
     arch = lambda P, N: (N[..., 2] < .5) | (P[..., 1] > 83 + 5.5 * np.clip(1 - np.abs(P[..., 0]) / 13, 0, 1) ** .6)
-    part = lambda P, N, t: t - .22 * (np.abs(P[..., 0]) < .6)
-    sh = S(gold, c=(0, 84, 5), r=(19, 20, 19), base=.54, gain=.30, face=.10, mods=[part, comb(.05, .5)], cut=arch)
-    hair = S(gold, c=(0, 84, 5), r=(19, 20, 19), base=.54, gain=.30, face=.10, mods=[comb(.05, .5)])
+    part = lambda P, N, t: t - .24 * (np.abs(P[..., 0]) < .5)
+    sh = S(gold, c=(0, 84, 5), r=(19, 20, 19), base=.54, gain=.30, face=.10, mods=[part] + hd(0), cut=arch)
+    hair = S(gold, c=(0, 84, 5), r=(19, 20, 19), base=.54, gain=.30, face=.10, mods=hd(0))
     shell(t, 'hood', 82, 92, sh)
-    step(t, 'hood_2', 92, 96, 13, 9, 17.5, -7.5, S(gold, c=(0, 84, 5), r=(19, 20, 19), base=.54, gain=.30, face=.10, mods=[part]))
-    step(t, 'hood_3', 96, 98, 8.5, 8.5, 13.5, -3.5, S(gold, c=(0, 84, 5), r=(19, 20, 19), base=.54, gain=.30, face=.10, mods=[part]))
+    step(t, 'hood_2', 92, 96, 13, 9, 17.5, -7.5, S(gold, c=(0, 84, 5), r=(19, 20, 19), base=.54, gain=.30, face=.10, mods=[part] + hd(0)))
+    step(t, 'hood_3', 96, 98, 8.5, 8.5, 13.5, -3.5, S(gold, c=(0, 84, 5), r=(19, 20, 19), base=.54, gain=.30, face=.10, mods=[part] + hd(0)))
     t.mirror('curtain', (15, 62, -.5), (19, 92, 19.5), hair)
     t.box('back', (-17, 62, -11.5), (17, 92, -.5), hair)
     # the long part follows the body: in front of the arms, ending in curls that turn inward
-    low = S(gold, c=(0, 50, 5), r=(22, 30, 20), base=.52, gain=.30, face=.10, mods=[comb(.05, .5)])
+    low = S(gold, c=(0, 50, 5), r=(22, 30, 20), base=.52, gain=.30, face=.10, mods=[strands(.09, 1.5, .5), ends(33, 2.5, .14), ends(40, 3., .1)])
     t.mirror('strand', (15, 38, 8.5), (20, 62, 12.5), low, bone='Chest')
     t.mirror('curl', (11, 33, 11.5), (19, 38, 15.5), low, bone='Chest')
     t.box('back_low', (-15, 40, -15.5), (15, 62, -11.5), low, bone='Chest')
+    # HD shape (J00BA 2026-12-12): locks framing the face, a raised parting, layered strands and pointed ends
+    lock = S(gold, base=.56, gain=.26, face=.10, per_cube=True, mods=[strands(.1, 1.5, .5), ends(0, 3., .14)])
+    t.mirror('frame', (14.5, 64, 19.5), (17, 90, 21), lock)
+    t.mirror('frame_tip', (15, 61, 19.5), (17, 64, 20.5), lock)
+    t.mirror('crown_half', (.5, 98, -3.5), (8.5, 98.5, 13.5), lock)
+    t.mirror('layer', (19, 70, 1), (19.5, 90, 18), hair)
+    t.mirror('lock_outer', (19.5, 43, 9), (21, 60, 12), low, bone='Chest')
+    t.mirror('lock_front', (15.5, 40, 12.5), (18, 58, 13.5), low, bone='Chest')
+    tip = S(gold, base=.48, gain=.26, face=.10, per_cube=True, mods=[strands(.1, 1.5, .5)])
+    for k, x in enumerate(np.arange(-15, 15, 2.5)):
+        t.box(f'back_end_{k + 1}', (x, (38, 38.5, 39)[k % 3], -15), (x + 2.5 if x + 2.5 <= 15 else 15, 40, -12), tip, bone='Chest')
     return t
 
 
 def afro():
     t = Trait('head_afro')
+    t.PPU = 2
     brown = ['#241413', '#3a211e', '#4a2e2a', '#5f3b34', '#84544b']
-    sh = S(brown, c=(0, 90, -8), r=(30, 24, 26), base=.36, gain=.30, face=.06, mods=[curls(.07)])
+    sh = S(brown, c=(0, 90, -8), r=(30, 24, 26), base=.36, gain=.30, face=.06, mods=[curls(.07), coils()])
     # the big round mass behind the horns: they stick out through its front, as in the art
     # the outer ears lean back to z -2.2 past x 23, so the mass beside them starts behind that
     t.box('mass_wide', (-27, 78, -22.5), (27, 98, -2.5), sh)
@@ -305,8 +400,8 @@ def afro():
     t.box('forehead_top', (-11.5, 100, 12.5), (11.5, 104, 19.5), sh)
     # curl clumps over the front so it is round and bumpy, not one flat wall (J00BA, 2026-11-06).
     # All at z >= 11: the horns stay at z <= 10 and the ears at z <= 3.7, so neither is clipped.
-    puff = S(brown, base=.42, gain=.30, face=.05, per_cube=True, mods=[curls(.08)])
-    deep = S(brown, base=.34, gain=.28, face=.05, per_cube=True, mods=[curls(.08)])
+    puff = S(brown, base=.42, gain=.30, face=.05, per_cube=True, mods=[curls(.08), coils()])
+    deep = S(brown, base=.34, gain=.28, face=.05, per_cube=True, mods=[curls(.08), coils()])
     for r, (y0, y1, xs, w) in enumerate(((83, 88, (-12, -4, 4, 12), 7), (88, 95, (-8, 0, 8), 8), (95, 102, (-12, -4, 4, 12), 7))):
         for k, x in enumerate(xs):
             z1 = (22.5, 21.5, 23)[(k + r) % 3]
@@ -323,6 +418,24 @@ def afro():
     t.box('back_curl_b', (2, 80, -30), (14, 92, -26), deep)
     t.box('back_curl_c', (-10, 92, -30), (6, 104, -26), puff)
     t.box('back_top', (-15, 104, -24), (15, 110, -12), deep)
+    # HD shape (J00BA 2026-12-12): more, smaller puffs round the outline so it reads round, and a knob on each
+    # front clump. Sides stay behind the ears (z <= -6) and the front stays at z >= 11, clear of the horns.
+    t.mirror('edge_puff_a', (21, 97, -18), (26, 102, -6), puff)
+    t.mirror('edge_puff_b', (16, 104, -16), (21, 109, -4), deep)
+    t.mirror('edge_puff_c', (23, 70, -16), (26.5, 78, -6), deep)
+    t.mirror('edge_puff_d', (9, 110, -12), (14, 113, 0), deep)
+    t.box('top_bump', (-6, 113, -7), (6, 114.5, 2), puff)
+    t.box('back_puff_a', (-18, 86, -29), (-8, 96, -26.5), deep)
+    t.box('back_puff_b', (8, 94, -29), (17, 104, -26.5), puff)
+    t.box('back_puff_c', (-5, 104, -27), (7, 110, -24), puff)
+    t.box('back_puff_d', (-2, 68, -29.5), (10, 76, -27), deep)
+    knob = S(brown, base=.5, gain=.30, face=.05, per_cube=True, mods=[coils()])
+    for r, (y0, y1, xs, w) in enumerate(((83, 88, (-12, -4, 4, 12), 7), (88, 95, (-8, 0, 8), 8), (95, 102, (-12, -4, 4, 12), 7))):
+        for k, x in enumerate(xs):
+            z1 = (22.5, 21.5, 23)[(k + r) % 3]
+            dx, dy = (-1, 1)[(k + r) % 2], (1, -1)[k % 2]
+            cx, cy = x + dx, (y0 + y1) / 2 + dy
+            t.box(f'knob_{r + 1}{k + 1}', (cx - 1.5, cy - 1.5, z1), (cx + 1.5, cy + 1.5, z1 + 1), knob)
     return t
 
 
