@@ -5,7 +5,7 @@ extends CanvasLayer
 ## the grid below, one slot each (Inventory.hold). To swap, drag a tool from the grid onto its slot
 ## (or the equipped one onto a tool of the same kind in the grid); the old one takes its place in the grid.
 ## Items fill a 6 x 8 grid (D-008), plus any rows bought from the merchant (D-077), in pickup order
-## with their counts; right click a slot to drop it (shift: drop one). Below are the TEST tools, for reviewers. Remove before launch.
+## with their counts; right click a slot to drop it (shift: drop one). The TEST buttons were removed on 2026-12-12.
 
 const HELD := Color(1.0, 0.86, 0.4)
 const SLOT_SIZE := 52
@@ -51,7 +51,6 @@ func _ready() -> void:
 	vbox.add_child(_scroll)
 	vbox.move_child(_scroll, slots.get_index())
 	slots.reparent(_scroll)
-	_build_test_tools()
 	Inventory.changed.connect(_render)
 	visibility_changed.connect(_render)
 	_render()
@@ -98,7 +97,7 @@ func _render() -> void:
 		slots.add_child(b)
 		_buttons.append(b)
 	var rows := Inventory.slots() / GameData.INVENTORY_COLUMNS
-	var room := get_viewport().get_visible_rect().size.y - 330.0   # the title, tools, TEST row and frame
+	var room := get_viewport().get_visible_rect().size.y - 290.0   # the title, tools and frame
 	_scroll.custom_minimum_size = Vector2(GameData.INVENTORY_COLUMNS * (SLOT_SIZE + GAP) + 12, minf(rows * (SLOT_SIZE + 6), maxf(room, 160.0)))
 	var ids := Inventory.items.keys()
 	for i in _buttons.size():
@@ -244,21 +243,3 @@ func _can_drop_on_grid(_at: Vector2, data: Variant, i: int) -> bool:
 
 func _drop_on_grid(_at: Vector2, _data: Variant, i: int) -> void:
 	Inventory.hold(_grid_id(i))
-
-
-func _build_test_tools() -> void:
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 6)
-	vbox.add_child(row)
-	# Not while the server keeps the save (Save.cloud_on): it would refuse the jump (docs/server_saving.md).
-	row.visible = not Save.cloud_on
-	Save.cloud_changed.connect(func(): row.visible = not Save.cloud_on)
-	row.add_child(UIKit.label("TEST:", UIKit.MUTED, 13))
-	for t in [["Refill energy", Inventory.test_refill_energy], ["+20 every raw item", Inventory.test_add_raw],
-			["Clear inventory", Inventory.test_clear_items],
-			["Unlock all tools", Inventory.test_unlock_tools], ["+1000 coins", Inventory.test_add_coins],
-			["Tame 3 starters", Stable.test_tame_starters]]:
-		var b := UIKit.button(t[0], true, t[1])
-		b.custom_minimum_size = Vector2(0, 30)
-		b.add_theme_font_size_override("font_size", 12)
-		row.add_child(b)
