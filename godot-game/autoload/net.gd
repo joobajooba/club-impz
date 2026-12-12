@@ -15,6 +15,7 @@ extends Node
 ##   doesn't reconnect until the page is reloaded, so two tabs never fight over the account.
 
 signal status_changed            # connecting / online / offline, or the player count changed
+signal promo_answered(msg: Dictionary)   # the server's answer to a jester's promo claim (ui/jester_menu.gd)
 
 const CONFIG := "res://config/server.cfg"
 const DEVICE_FILE := "user://device_id"   # the browser's storage on the web: shared by its tabs
@@ -150,6 +151,14 @@ func _set_buffs(checked: Dictionary) -> void:
 		return
 	HolderBuffs.checked = checked
 	Look.wallet_changed.emit()
+
+
+## The jester's promo: claim the Daily Crate Key for a post on X (game-server/promo.mjs). False when not online.
+func send_promo(handle: String, post_url: String) -> bool:
+	if state != "online":
+		return false
+	_send({t = "promo", handle = handle, url = post_url})
+	return true
 
 
 ## Global chat: false when not online (the chat box then shows it locally).
@@ -333,6 +342,10 @@ func _on_message(msg: Dictionary) -> void:
 			Chat.add_chat(str(msg.get("name", "")), str(msg.get("text", "")))
 		"chat_blocked":
 			Chat.refused(str(msg.get("why", "")))
+		"promo":                                       # the jester's promo claim (game-server/promo.mjs)
+			if msg.get("ok", false) and str(msg.get("granted", "")) == "device":   # no server save: the key comes here
+				Inventory.gain("rare_key", 1, true)
+			promo_answered.emit(msg)
 
 
 func _add(p: Dictionary) -> void:
