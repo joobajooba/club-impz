@@ -83,6 +83,7 @@ func populate(w: GameWorld) -> void:
 	_make_station_spots(plan["placements"])
 	_place_npcs(plan["npc_spots"])
 	_place_portal(plan["landmarks"]["portal"])
+	_place_welcome(plan["spawn_point"])
 	_rects = plan["no_scatter"]
 	_walls = float(plan["walls"])
 	_place_birds()
@@ -363,6 +364,47 @@ func _place_portal(xz: Array) -> void:
 	var x: float = xz[0]
 	var z: float = xz[1]
 	portal.global_position = Vector3(x, world.ground_height(x, z), z)
+
+
+## The welcome hologram a few metres in front of the spawn, where a new player looks when they load in (the user,
+## 2026-12-12). Two lines, facing the camera, bobbing and flickering softly like the crate holograms.
+const WELCOME_AHEAD := 7.0       # metres in front of the spawn (the player faces -z, up the avenue to the castle)
+const WELCOME_HEIGHT := 1.9      # metres over the ground to the title
+
+
+func _place_welcome(xz: Array) -> void:
+	var x: float = xz[0]
+	var z: float = float(xz[1]) - WELCOME_AHEAD
+	var holo := Node3D.new()
+	holo.name = "welcome_hologram"
+	add_child(holo)
+	holo.global_position = Vector3(x, world.ground_height(x, z) + WELCOME_HEIGHT, z)
+	var title := _holo_label("Welcome to Club Impz!", Color("#ffc94a"), 64, 0.0)
+	holo.add_child(title)
+	var key := _holo_label("Press C to customize your Imp", Color("#7fe8ff"), 38, -0.75)
+	holo.add_child(key)
+	var bob := holo.create_tween().set_loops().set_trans(Tween.TRANS_SINE)
+	bob.tween_property(holo, "position:y", holo.position.y + 0.08, 1.9)
+	bob.tween_property(holo, "position:y", holo.position.y - 0.08, 1.9)
+	for l in [title, key]:
+		var glow := (l as Label3D).create_tween().set_loops().set_trans(Tween.TRANS_SINE)
+		glow.tween_property(l, "modulate:a", 0.75, 1.0)
+		glow.tween_property(l, "modulate:a", 1.0, 1.0)
+
+
+func _holo_label(text: String, tint: Color, size: int, y: float) -> Label3D:
+	var l := Label3D.new()
+	l.text = text
+	l.font = Settings.font()
+	l.font_size = size
+	l.pixel_size = 0.012
+	l.modulate = tint
+	l.outline_size = 12
+	l.outline_modulate = Color(0.04, 0.04, 0.08, 0.9)
+	l.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
+	l.shaded = false
+	l.position = Vector3(0, y, 0)
+	return l
 
 
 func _place_birds() -> void:
