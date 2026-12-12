@@ -18,6 +18,7 @@ func _ready() -> void:
 	_check_prestige()
 	_check_save()
 	_check_levels()
+	_check_kills()
 	print("progress: %s" % ("all passed" if _fails == 0 else "%d failed" % _fails))
 	get_tree().quit(_fails)
 
@@ -167,4 +168,32 @@ func _check_levels() -> void:
 	_ok(Inventory.recipe_lock(bronze) == "Unlocks at Mining 5", "the Bronze pickaxe waits for Mining 5")
 	Progress.skill_xp.mining = Progress.skill_xp_for(5)
 	_ok(Inventory.recipe_lock(bronze) == "", "Mining 5 unlocks it")
+	_reset()
+
+
+## Hunting goes by kills, not XP (D-152).
+func _check_kills() -> void:
+	_reset()
+	_ok(Progress.kills_for(2) == 6 and Progress.kills_for(10) == 126 and Progress.kills_for(100) == 10296, "kills to reach Hunting 2, 10, 100: 6, 126, 10296")
+	for i in 5:
+		Progress.add_kill("pig")
+	_ok(Progress.skill_level("hunting") == 1, "5 kills is still Hunting 1")
+	var ups := []
+	var on_up := func(skill, l): ups.append([skill, l])
+	Progress.skill_level_up.connect(on_up)
+	Progress.add_kill("cow")
+	Progress.skill_level_up.disconnect(on_up)
+	_ok(Progress.skill_level("hunting") == 2 and ups == [["hunting", 2]], "the 6th kill is Hunting 2")
+	_ok(Progress.kills == {pig = 5, cow = 1} and Progress.skill_xp.hunting == 6, "kills are counted per mob, and the total kept as Hunting's XP")
+	_ok(Progress.player_xp == 5 * 5 + 10, "a kill gives 5 player XP per hunting tier (pig 5, cow 10)")
+	var bar := Progress.skill_bar("hunting")
+	_ok(bar.kills and bar.xp == 0 and bar.need == 8, "the bar counts kills: 0 of the 8 to Hunting 3")
+	Progress.add_gather("hunting", "pig_hide", 30.0)
+	_ok(Progress.skill_xp.hunting == 6, "gathering a hide gives no Hunting XP")
+	Progress.apply({skill_xp = {hunting = 5000}, kills = {pig = 3, hare = 9}})
+	_ok(Progress.skill_xp.hunting == 3 and Progress.skill_level("hunting") == 1, "a save's old Hunting XP doesn't count, its kills do (unknown mobs dropped)")
+	var st := Progress.state()
+	_reset()
+	Progress.apply(st)
+	_ok(Progress.kills == {pig = 3}, "kills survive a save")
 	_reset()

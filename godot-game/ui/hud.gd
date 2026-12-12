@@ -409,8 +409,12 @@ func _flush_xp() -> void:
 		row.alignment = BoxContainer.ALIGNMENT_CENTER
 		row.add_theme_constant_override("separation", 6)
 		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		row.add_child(_outlined("+%s %s XP" % [_n(_xp_pending[skill]), GameData.SKILLS[skill].label], Color.WHITE, 15))
-		if Progress.last_rested:
+		if skill == "hunting":                       # Hunting goes by kills (D-152)
+			var n := int(_xp_pending[skill])
+			row.add_child(_outlined("+%d Hunting kill%s" % [n, "" if n == 1 else "s"], Color.WHITE, 15))
+		else:
+			row.add_child(_outlined("+%s %s XP" % [_n(_xp_pending[skill]), GameData.SKILLS[skill].label], Color.WHITE, 15))
+		if Progress.last_rested and skill != "hunting":
 			row.add_child(_outlined("rested x2", UIKit.GOOD, 13))
 		_xp_box.add_child(row)
 		var shown := _xp_box.get_children().filter(func(c): return not c.is_queued_for_deletion())

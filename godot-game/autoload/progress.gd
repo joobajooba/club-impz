@@ -38,7 +38,8 @@ const RAW_XP := {
 	hunting = [17, 32, 40, 63, 143, 313, 426, 485, 1076, 1974],
 }
 
-var skill_xp := {}                 # skill -> total XP (keeps counting past level 100)
+var skill_xp := {}                 # skill -> total XP (keeps counting past level 100); hunting: total kills
+var kills := {}                    # mob kind -> how many this player has killed (D-152: Hunting goes by kills)
 var player_xp := 0                 # this prestige run, stops at level 50
 var lifetime_player_xp := 0
 var prestige := 0
@@ -60,6 +61,9 @@ func _init() -> void:
 static func _build_tables() -> void:
 	if not _skill_table.is_empty():
 		return
+	_kill_table = [0, 0]
+	for l in range(2, MAX_SKILL + 1):
+		_kill_table.append(5 * (l - 1) + (l - 1) * (l - 1))
 	_skill_table = [0, 0]
 	var points := 0
 	for n in range(1, MAX_SKILL):
@@ -95,7 +99,43 @@ static func level_for(xp: int, table: Array) -> int:
 
 func skill_level(skill: String) -> int:
 	_build_tables()
+	if skill == "hunting":
+		return level_for(total_kills(), _kill_table)
 	return level_for(int(skill_xp.get(skill, 0)), _skill_table)
+
+
+# --- Hunting by kills (J00BA 2026-12-12, D-152) -------------------------------------------------------------
+## Hunting isn't levelled like gathering (XP for the time a gather takes): its level comes from how many mobs the
+## player has killed. Every kill counts 1, whatever the mob. Total kills to reach level L (Proposed):
+## 5 x (L - 1) + (L - 1)^2, so level 2 at 6 kills, 10 at 126, 50 at 2,646, 100 at 10,296. A kill also gives
+## KILL_PLAYER_XP x the mob's hunting tier in player XP. No rested time or holder bonus on kills.
+const KILL_PLAYER_XP := 5
+static var _kill_table: Array = []
+
+
+static func kills_for(level: int) -> int:
+	_build_tables()
+	return _kill_table[clampi(level, 1, MAX_SKILL)]
+
+
+func total_kills() -> int:
+	var n := 0
+	for k in kills:
+		n += int(kills[k])
+	return n
+
+
+## One mob killed (scripts/player/mob_fighter.gd).
+func add_kill(kind: String) -> void:
+	var before := skill_level("hunting")
+	kills[kind] = int(kills.get(kind, 0)) + 1
+	skill_xp["hunting"] = total_kills()
+	xp_gained.emit("hunting", 1)
+	var after := skill_level("hunting")
+	for l in range(before + 1, after + 1):
+		skill_level_up.emit("hunting", l)
+	_add_player(KILL_PLAYER_XP * int(GameData.tier_row("hunting", kind).get("tier", 1)))
+	changed.emit()
 
 
 func player_level() -> int:
@@ -105,13 +145,16 @@ func player_level() -> int:
 
 ## For the bars (section 6): the level, the XP into it and the XP it spans (`need`). At the top level
 ## `max` is true, `need` is 0 and `xp` is the total.
+## Hunting's bar counts kills (`kills` is true).
 func skill_bar(skill: String) -> Dictionary:
-	var total := int(skill_xp.get(skill, 0))
+	var hunt := skill == "hunting"
+	var total := total_kills() if hunt else int(skill_xp.get(skill, 0))
 	var level := skill_level(skill)
 	if level >= MAX_SKILL:
-		return {level = level, xp = total, need = 0, max = true}
-	var from := skill_xp_for(level)
-	return {level = level, xp = total - from, need = skill_xp_for(level + 1) - from, max = false}
+		return {level = level, xp = total, need = 0, max = true, kills = hunt}
+	var from := kills_for(level) if hunt else skill_xp_for(level)
+	var to := kills_for(level + 1) if hunt else skill_xp_for(level + 1)
+	return {level = level, xp = total - from, need = to - from, max = false, kills = hunt}
 
 
 func player_bar() -> Dictionary:
@@ -185,7 +228,7 @@ func rested_now(now := -1, busy := 0.0) -> float:
 ## it, doubled while rested and +5% for holders, rounded down once each; player XP is the seconds the gather
 ## took, the same again for the rare drop. `now` is for the test.
 func add_gather(skill: String, item_id: String, seconds: float, rare_id := "", now := -1) -> void:
-	if not RAW_XP.has(skill):
+	if not RAW_XP.has(skill) or skill == "hunting":     # Hunting goes by kills (add_kill, D-152)
 		return
 	if now < 0:
 		now = int(Time.get_unix_time_from_system())
@@ -286,13 +329,20 @@ func _add_player(xp: int) -> void:
 # --- saving (Save calls these) ----------------------------------------------------------------------
 
 func state() -> Dictionary:
-	return {skill_xp = skill_xp, player_xp = player_xp, lifetime_player_xp = lifetime_player_xp,
+	return {skill_xp = skill_xp, kills = kills, player_xp = player_xp, lifetime_player_xp = lifetime_player_xp,
 			prestige = prestige, first_crafts = first_crafts.keys(), rested = rested, last_gather = last_gather}
 
 
 func apply(d: Dictionary) -> void:
 	for s in RAW_XP:
 		skill_xp[s] = maxi(0, int(d.get("skill_xp", {}).get(s, 0)))
+	kills = {}
+	var k = d.get("kills", {})
+	if k is Dictionary:
+		for kind in k:
+			if GameData.tier_row("hunting", str(kind)) != {} and int(k[kind]) > 0:
+				kills[str(kind)] = int(k[kind])
+	skill_xp["hunting"] = total_kills()          # D-152: the old per-hide Hunting XP doesn't count, kills do
 	prestige = clampi(int(d.get("prestige", 0)), 0, MAX_PRESTIGE)
 	player_xp = clampi(int(d.get("player_xp", 0)), 0, player_xp_for(MAX_PLAYER))
 	lifetime_player_xp = maxi(player_xp, int(d.get("lifetime_player_xp", 0)))
@@ -308,4 +358,6 @@ func apply(d: Dictionary) -> void:
 func test_set_levels(level: int) -> void:
 	for s in RAW_XP:
 		skill_xp[s] = skill_xp_for(level)
+	kills = {pig = kills_for(level)}
+	skill_xp["hunting"] = total_kills()
 	changed.emit()

@@ -688,7 +688,8 @@ func _skill_row(key: String, s: Dictionary) -> Button:
 	if built and top_level:
 		xp = "%s XP · max level" % _n(s.xp)
 	elif built:
-		xp = "%s / %s XP · %s to level %d" % [_n(s.xp), _n(s.need), _n(int(s.need) - int(s.xp)), int(s.level) + 1]
+		var unit := "kills" if s.get("kills", false) else "XP"   # Hunting goes by kills (D-152)
+		xp = "%s / %s %s · %s to level %d" % [_n(s.xp), _n(s.need), unit, _n(int(s.need) - int(s.xp)), int(s.level) + 1]
 	b.tooltip_text = "%s\n%s" % [GameData.SKILLS[key].label, xp]
 	if selected:
 		box.add_child(UIKit.label(xp, UIKit.MUTED, 12))         # click shows what hover shows (section 4.5)
