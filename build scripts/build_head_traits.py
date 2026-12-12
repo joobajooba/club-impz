@@ -251,11 +251,80 @@ def slick():
     return t
 
 
+# ---- Hair HD pass (J00BA 2026-12-12): the Bob, Blonde and Afro paint at 2 px per unit (was 1), so each texel is
+# half a unit and the hair gets detail the old texture could not hold: single strands, a shine band, darker ends,
+# and tight coils on the Afro. The shapes are unchanged.
+
+def _face_uv(P, N):
+    """Two coordinates across the face: (x or z, y) on the sides and front, (x, z) on top and bottom."""
+    side = np.abs(N[..., 0]) > .5
+    up = np.abs(N[..., 1]) > .5
+    u = np.where(side, P[..., 2], P[..., 0])
+    v = np.where(up, P[..., 2], P[..., 1])
+    return u, v, up
+
+
+def _hash(a, b, k=0.):
+    return (np.sin(a * 12.9898 + b * 78.233 + k * 37.719) * 43758.5453) % 1
+
+
+def strands(amp=.10, period=1.5, wave=.35, jitter=.035):
+    """Hair strands, one texel wide: down the sides and front, out from the crown on top, each strand a slightly
+    different shade so it reads as many hairs, not stripes."""
+    def f(P, N, t):
+        u, v, up = _face_uv(P, N)
+        ang = np.arctan2(P[..., 0], P[..., 2] - 5) * 9        # on top, strands fan out from the crown
+        w = np.where(up, ang, u + wave * np.sin(v * .45 + u * .2))
+        k = np.floor(w / period)
+        line = ((w / period) % 1) < .34
+        return t - amp * line + jitter * (_hash(k, 3.1) - .5)
+    return f
+
+
+def sheen(y0, width=2.2, amt=.2):
+    """The bright band hair catches round its curve, on the sides, front and back only."""
+    def f(P, N, t):
+        band = np.exp(-((P[..., 1] - y0) / width) ** 2) * (np.abs(N[..., 1]) < .5)
+        u, v, up = _face_uv(P, N)
+        broken = .7 + .3 * (np.sin(u * 1.9) > -.3)            # broken by the strands, not one even stripe
+        return t + amt * band * broken
+    return f
+
+
+def ends(y_end, depth=3., amt=.16, period=1.5):
+    """Darker, pointed tips along the bottom edge: V notches one strand wide."""
+    def f(P, N, t):
+        u, v, up = _face_uv(P, N)
+        tri = np.abs(((u / period) % 1) - .5) * 2              # 0 at a strand's middle, 1 between strands
+        cut = (P[..., 1] - y_end) < depth * (.35 + .65 * tri)
+        return t - amt * (cut & ~up)
+    return f
+
+
+def coils(amp=.15, cell=3.):
+    """Coils, a jittered grid of rings three units (six texels) across: each lit on its upper left and shadowed on
+    its lower right like a little round curl, with a dark gap between curls."""
+    def f(P, N, t):
+        u, v, up = _face_uv(P, N)
+        off = np.where(np.abs(N[..., 0]) > .5, P[..., 0], np.where(up, P[..., 1], P[..., 2]))  # depth, so faces differ
+        a, b = np.floor(u / cell), np.floor(v / cell)
+        cu = (a + .3 + .4 * _hash(a, b, off.round())) * cell
+        cv = (b + .3 + .4 * _hash(b, a, off.round() + 1)) * cell
+        du, dv = (u - cu) / cell, (v - cv) / cell
+        d = np.hypot(du, dv)
+        lit = (-du + dv) / (d + 1e-6)                          # +1 toward the upper left
+        ring = (d > .16) & (d < .42)
+        return t + amp * ring * np.clip(lit, -1, 1) - .6 * amp * (d > .5)
+    return f
+
+
 def bob():
     t = Trait('head_bob')
+    t.PPU = 2
     pink = ['#590f2f', '#ce3677', '#ed5a99', '#f28ab6', '#f6b6d1']
-    dash = lambda P, N: (N[..., 2] > .5) & (np.abs(P[..., 1] - 89.5) < .55) & ((P[..., 0] % 4) < 2.5) & (np.abs(P[..., 0]) < 14)
-    sh = S(pink, c=(0, 84, 5), r=(19, 18, 19), base=.52, gain=.30, face=.10, decals=[(dash, pink, .98)], mods=[comb(.07, .5)])
+    dash = lambda P, N: (N[..., 2] > .5) & (np.abs(P[..., 1] - 89.5) < .5) & ((P[..., 0] % 4) < 2.5) & (np.abs(P[..., 0]) < 14)
+    sh = S(pink, c=(0, 84, 5), r=(19, 18, 19), base=.52, gain=.30, face=.10, decals=[(dash, pink, .98)],
+           mods=[strands(.11), sheen(87), ends(68, 3.5, .16)])
     shell(t, 'hair', 82, 92, sh)
     step(t, 'hair_2', 92, 96, 13, 9, 17.5, -7.5, sh)
     step(t, 'hair_3', 96, 99, 9, 8.5, 13.5, -3.5, sh)
@@ -266,19 +335,21 @@ def bob():
 
 def blonde():
     t = Trait('head_blonde')
+    t.PPU = 2
     gold = ['#c19205', '#dfaf0b', '#eabc0e', '#f7d65b', '#fbe79a']
+    hd = lambda y_end: [strands(.1, 1.5, .5), sheen(87), ends(y_end, 3., .14)]
     # parted in the middle, framing the face in a rounded arch
     arch = lambda P, N: (N[..., 2] < .5) | (P[..., 1] > 83 + 5.5 * np.clip(1 - np.abs(P[..., 0]) / 13, 0, 1) ** .6)
-    part = lambda P, N, t: t - .22 * (np.abs(P[..., 0]) < .6)
-    sh = S(gold, c=(0, 84, 5), r=(19, 20, 19), base=.54, gain=.30, face=.10, mods=[part, comb(.05, .5)], cut=arch)
-    hair = S(gold, c=(0, 84, 5), r=(19, 20, 19), base=.54, gain=.30, face=.10, mods=[comb(.05, .5)])
+    part = lambda P, N, t: t - .24 * (np.abs(P[..., 0]) < .5)
+    sh = S(gold, c=(0, 84, 5), r=(19, 20, 19), base=.54, gain=.30, face=.10, mods=[part] + hd(0), cut=arch)
+    hair = S(gold, c=(0, 84, 5), r=(19, 20, 19), base=.54, gain=.30, face=.10, mods=hd(0))
     shell(t, 'hood', 82, 92, sh)
-    step(t, 'hood_2', 92, 96, 13, 9, 17.5, -7.5, S(gold, c=(0, 84, 5), r=(19, 20, 19), base=.54, gain=.30, face=.10, mods=[part]))
-    step(t, 'hood_3', 96, 98, 8.5, 8.5, 13.5, -3.5, S(gold, c=(0, 84, 5), r=(19, 20, 19), base=.54, gain=.30, face=.10, mods=[part]))
+    step(t, 'hood_2', 92, 96, 13, 9, 17.5, -7.5, S(gold, c=(0, 84, 5), r=(19, 20, 19), base=.54, gain=.30, face=.10, mods=[part] + hd(0)))
+    step(t, 'hood_3', 96, 98, 8.5, 8.5, 13.5, -3.5, S(gold, c=(0, 84, 5), r=(19, 20, 19), base=.54, gain=.30, face=.10, mods=[part] + hd(0)))
     t.mirror('curtain', (15, 62, -.5), (19, 92, 19.5), hair)
     t.box('back', (-17, 62, -11.5), (17, 92, -.5), hair)
     # the long part follows the body: in front of the arms, ending in curls that turn inward
-    low = S(gold, c=(0, 50, 5), r=(22, 30, 20), base=.52, gain=.30, face=.10, mods=[comb(.05, .5)])
+    low = S(gold, c=(0, 50, 5), r=(22, 30, 20), base=.52, gain=.30, face=.10, mods=[strands(.09, 1.5, .5), ends(33, 2.5, .14), ends(40, 3., .1)])
     t.mirror('strand', (15, 38, 8.5), (20, 62, 12.5), low, bone='Chest')
     t.mirror('curl', (11, 33, 11.5), (19, 38, 15.5), low, bone='Chest')
     t.box('back_low', (-15, 40, -15.5), (15, 62, -11.5), low, bone='Chest')
@@ -287,8 +358,9 @@ def blonde():
 
 def afro():
     t = Trait('head_afro')
+    t.PPU = 2
     brown = ['#241413', '#3a211e', '#4a2e2a', '#5f3b34', '#84544b']
-    sh = S(brown, c=(0, 90, -8), r=(30, 24, 26), base=.36, gain=.30, face=.06, mods=[curls(.07)])
+    sh = S(brown, c=(0, 90, -8), r=(30, 24, 26), base=.36, gain=.30, face=.06, mods=[curls(.07), coils()])
     # the big round mass behind the horns: they stick out through its front, as in the art
     # the outer ears lean back to z -2.2 past x 23, so the mass beside them starts behind that
     t.box('mass_wide', (-27, 78, -22.5), (27, 98, -2.5), sh)
@@ -305,8 +377,8 @@ def afro():
     t.box('forehead_top', (-11.5, 100, 12.5), (11.5, 104, 19.5), sh)
     # curl clumps over the front so it is round and bumpy, not one flat wall (J00BA, 2026-11-06).
     # All at z >= 11: the horns stay at z <= 10 and the ears at z <= 3.7, so neither is clipped.
-    puff = S(brown, base=.42, gain=.30, face=.05, per_cube=True, mods=[curls(.08)])
-    deep = S(brown, base=.34, gain=.28, face=.05, per_cube=True, mods=[curls(.08)])
+    puff = S(brown, base=.42, gain=.30, face=.05, per_cube=True, mods=[curls(.08), coils()])
+    deep = S(brown, base=.34, gain=.28, face=.05, per_cube=True, mods=[curls(.08), coils()])
     for r, (y0, y1, xs, w) in enumerate(((83, 88, (-12, -4, 4, 12), 7), (88, 95, (-8, 0, 8), 8), (95, 102, (-12, -4, 4, 12), 7))):
         for k, x in enumerate(xs):
             z1 = (22.5, 21.5, 23)[(k + r) % 3]

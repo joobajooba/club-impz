@@ -77,6 +77,8 @@ def curls(amp=.13):
 
 
 class Trait:
+    PPU = 1          # texels per unit. The Bob, Blonde and Afro set 2 (hair HD pass, J00BA 2026-12-12); UVs stay in texels.
+
     def __init__(self, name):
         self.name, self.cubes = name, []
 
@@ -113,13 +115,14 @@ class Trait:
         seen = set()
         for i, c in enumerate(self.cubes):
             size = [b - a for a, b in zip(c['fr'], c['to'])]
-            assert all(abs(s - round(s)) < 1e-6 and s > 0 for s in size), (self.name, c['name'], size)
-            c['size'] = [int(round(s)) for s in size]
+            ppu = self.PPU
+            assert all(abs(s * ppu - round(s * ppu)) < 1e-6 and s > 0 for s in size), (self.name, c['name'], size)
+            c['size'] = [round(s, 5) for s in size]
             M = self._matrix(c)
             R = M[:3, :3]
             for fn in c['faces']:
                 a, b = FACE_SIZE[fn]
-                w, h = c['size'][a], c['size'][b]
+                w, h = int(round(c['size'][a] * ppu)), int(round(c['size'][b] * ppu))
                 tl, tr, bl, n = face_corners(c['fr'], c['to'])[fn]
                 tl, tr, bl = [np.array(p, float) for p in (tl, tr, bl)]
                 yy, xx = np.mgrid[0:h, 0:w]
@@ -138,7 +141,7 @@ class Trait:
                 if c['solid'] and not c['rot']:
                     # coplanar duplicate from an earlier cube: keep only the first, so it can't z-fight
                     axis = int(np.argmax(np.abs(n)))
-                    keys = np.round(P * 2).astype(int)
+                    keys = np.round(P * 2 * ppu).astype(int)
                     for y_ in range(h):
                         for x_ in range(w):
                             if al[y_, x_] > 0:
@@ -151,7 +154,7 @@ class Trait:
                     continue
                 reqs.append((i, fn, w, h, rgb, al))
         reqs.sort(key=lambda q: (-q[3], -q[2]))
-        for size in (64, 128, 256, 512, 1024):
+        for size in (64, 128, 256, 512, 1024, 2048):
             atlas = np.zeros((size, size, 4), np.uint8)
             x = y = shelf = 0
             uvs = {}
