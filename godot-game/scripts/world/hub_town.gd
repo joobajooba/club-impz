@@ -369,7 +369,7 @@ func _place_portal(xz: Array) -> void:
 ## The welcome hologram a few metres in front of the spawn, where a new player looks when they load in (the user,
 ## 2026-12-12). Two lines, facing the camera, bobbing and flickering softly like the crate holograms.
 const WELCOME_AHEAD := 7.0       # metres in front of the spawn (the player faces -z, up the avenue to the castle)
-const WELCOME_HEIGHT := 1.9      # metres over the ground to the title
+const WELCOME_HEIGHT := 3.8      # metres over the ground to the title
 
 
 func _place_welcome(xz: Array) -> void:
