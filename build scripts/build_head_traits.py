@@ -330,6 +330,18 @@ def bob():
     step(t, 'hair_3', 96, 99, 9, 8.5, 13.5, -3.5, sh)
     t.mirror('curtain', (15, 68, -.5), (18, 92, 19.5), sh)
     t.box('back', (-18, 68, -11.5), (18, 92, -.5), sh)
+    # HD shape (J00BA 2026-12-12): a fringe of locks over the forehead, a layer over the curtains, pointed ends
+    lock = S(pink, base=.54, gain=.26, face=.10, per_cube=True, decals=[(dash, pink, .98)], mods=[strands(.11), ends(82, 2., .14)])
+    for k, x in enumerate(np.arange(-15, 15, 3.)):
+        t.box(f'fringe_{k + 1}', (x, (82.5, 83.5, 82, 83)[k % 4], 19.5), (x + 3, 92, (20.5, 21)[k % 2]), lock)
+    t.mirror('layer', (18, 80, 1), (18.5, 92, 19), sh)
+    tip = S(pink, base=.46, gain=.26, face=.10, per_cube=True, mods=[strands(.11)])
+    for k, z in enumerate(np.arange(0, 19.5, 2.5)):
+        t.mirror(f'end_{k + 1}', (15.5, (66, 66.5, 67)[k % 3], z), (17.5, 68, z + 2), tip)
+    for k, x in enumerate(np.arange(-17.5, 17.5, 2.5)):
+        t.box(f'back_end_{k + 1}', (x, (66.5, 66, 67)[k % 3], -11), (x + 2, 68, -9), tip)
+    t.box('crown_l', (-8.5, 99, -3), (-.5, 99.5, 13), lock)
+    t.box('crown_r', (.5, 99, -3), (8.5, 99.5, 13), lock)
     return t
 
 
@@ -353,6 +365,17 @@ def blonde():
     t.mirror('strand', (15, 38, 8.5), (20, 62, 12.5), low, bone='Chest')
     t.mirror('curl', (11, 33, 11.5), (19, 38, 15.5), low, bone='Chest')
     t.box('back_low', (-15, 40, -15.5), (15, 62, -11.5), low, bone='Chest')
+    # HD shape (J00BA 2026-12-12): locks framing the face, a raised parting, layered strands and pointed ends
+    lock = S(gold, base=.56, gain=.26, face=.10, per_cube=True, mods=[strands(.1, 1.5, .5), ends(0, 3., .14)])
+    t.mirror('frame', (14.5, 64, 19.5), (17, 90, 21), lock)
+    t.mirror('frame_tip', (15, 61, 19.5), (17, 64, 20.5), lock)
+    t.mirror('crown_half', (.5, 98, -3.5), (8.5, 98.5, 13.5), lock)
+    t.mirror('layer', (19, 70, 1), (19.5, 90, 18), hair)
+    t.mirror('lock_outer', (19.5, 43, 9), (21, 60, 12), low, bone='Chest')
+    t.mirror('lock_front', (15.5, 40, 12.5), (18, 58, 13.5), low, bone='Chest')
+    tip = S(gold, base=.48, gain=.26, face=.10, per_cube=True, mods=[strands(.1, 1.5, .5)])
+    for k, x in enumerate(np.arange(-15, 15, 2.5)):
+        t.box(f'back_end_{k + 1}', (x, (38, 38.5, 39)[k % 3], -15), (x + 2.5 if x + 2.5 <= 15 else 15, 40, -12), tip, bone='Chest')
     return t
 
 
@@ -395,6 +418,24 @@ def afro():
     t.box('back_curl_b', (2, 80, -30), (14, 92, -26), deep)
     t.box('back_curl_c', (-10, 92, -30), (6, 104, -26), puff)
     t.box('back_top', (-15, 104, -24), (15, 110, -12), deep)
+    # HD shape (J00BA 2026-12-12): more, smaller puffs round the outline so it reads round, and a knob on each
+    # front clump. Sides stay behind the ears (z <= -6) and the front stays at z >= 11, clear of the horns.
+    t.mirror('edge_puff_a', (21, 97, -18), (26, 102, -6), puff)
+    t.mirror('edge_puff_b', (16, 104, -16), (21, 109, -4), deep)
+    t.mirror('edge_puff_c', (23, 70, -16), (26.5, 78, -6), deep)
+    t.mirror('edge_puff_d', (9, 110, -12), (14, 113, 0), deep)
+    t.box('top_bump', (-6, 113, -7), (6, 114.5, 2), puff)
+    t.box('back_puff_a', (-18, 86, -29), (-8, 96, -26.5), deep)
+    t.box('back_puff_b', (8, 94, -29), (17, 104, -26.5), puff)
+    t.box('back_puff_c', (-5, 104, -27), (7, 110, -24), puff)
+    t.box('back_puff_d', (-2, 68, -29.5), (10, 76, -27), deep)
+    knob = S(brown, base=.5, gain=.30, face=.05, per_cube=True, mods=[coils()])
+    for r, (y0, y1, xs, w) in enumerate(((83, 88, (-12, -4, 4, 12), 7), (88, 95, (-8, 0, 8), 8), (95, 102, (-12, -4, 4, 12), 7))):
+        for k, x in enumerate(xs):
+            z1 = (22.5, 21.5, 23)[(k + r) % 3]
+            dx, dy = (-1, 1)[(k + r) % 2], (1, -1)[k % 2]
+            cx, cy = x + dx, (y0 + y1) / 2 + dy
+            t.box(f'knob_{r + 1}{k + 1}', (cx - 1.5, cy - 1.5, z1), (cx + 1.5, cy + 1.5, z1 + 1), knob)
     return t
 
 
