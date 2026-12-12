@@ -23,7 +23,6 @@ var cam_yaw := 0.0
 var cam_pitch := -0.5               # looking down a little more, so a vein or tree in front isn't hidden behind the Imp
 var target_zoom := 6.5
 var frozen := false
-var fast_sprint := false
 var chopper: Node                 # scripts/player/tree_chopper.gd: chopping trees with the axe
 var miner: Node                   # scripts/player/ore_miner.gd: mining the ore veins
 var fisher: Node                  # scripts/player/fisher.gd: fishing at the spots on the water
@@ -94,8 +93,6 @@ func menu_open() -> bool:
 func _unhandled_input(event: InputEvent) -> void:
 	if frozen or menu_open():
 		return  # world change fade or camera mode: the free camera owns the mouse and keys
-	if event.is_action_pressed("toggle_fast_sprint") and OS.is_debug_build():   # test key: not in the live game
-		fast_sprint = not fast_sprint
 	if event.is_action_pressed("use_tool") and visual.has_method("play_action"):
 		if shop.use():                                    # E at a shop counter: open the shop
 			get_viewport().set_input_as_handled()            # so the menu it opened doesn't see the same E
@@ -120,7 +117,7 @@ func _physics_process(delta: float) -> void:
 	var dir := (Basis(Vector3.UP, cam_yaw) * Vector3(input.x, 0, input.y))
 	if dir.length() > 1.0:
 		dir = dir.normalized()
-	var speed := (sprint_speed * (5.0 if fast_sprint else 1.0)) if Input.is_action_pressed("sprint") and not locked else walk_speed
+	var speed := sprint_speed if Input.is_action_pressed("sprint") and not locked else walk_speed
 	var accel := acceleration if is_on_floor() else air_control
 	var target := dir * speed
 	velocity.x = move_toward(velocity.x, target.x, accel * speed * delta)

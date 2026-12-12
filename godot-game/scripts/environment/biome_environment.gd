@@ -11,7 +11,6 @@ var biome_data: Dictionary
 var env: Environment
 var sky_mat: ShaderMaterial
 ## Day and night: 30 minutes of day, then 30 of night, fading over the last 60 s of each half.
-## Key 5 (toggle_day_night) flips straight away with a 2 s fade and restarts the timer.
 const HALF_CYCLE := 1800.0
 const AUTO_FADE := 60.0
 const MOON_COLOR := Color("#9fb4ff")
@@ -148,14 +147,6 @@ func _apply(v: Dictionary) -> void:
 func _to_body(rot_deg: Vector3) -> Vector3:
 	## direction from the camera towards the light's sun or moon (the light shines along its -Z)
 	return Basis.from_euler(rot_deg * PI / 180.0).z
-
-
-func _unhandled_input(event: InputEvent) -> void:
-	if event.is_action_pressed("toggle_day_night"):
-		is_night = not is_night
-		cycle_t = 0.0
-		auto_fading = false
-		_start_night_fade(1.0 if is_night else 0.0, 2.0)
 
 
 func _start_night_fade(target: float, length: float) -> void:

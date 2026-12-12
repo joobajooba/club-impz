@@ -24,21 +24,22 @@ const BUS_HELP := {
 }
 const TABS := [{key = "options", label = "Options"}, {key = "sound", label = "Sound"}, {key = "controls", label = "Controls"}]
 ## Keys shown on the Controls tab: [what it does, actions]. Esc and the mouse buttons are added in _render_controls.
+## A string in place of an action is shown as it is (the tool keys and chat are read straight from the key).
 const CONTROLS := [
 	["Move", ["move_forward", "move_left", "move_back", "move_right"]],
 	["Jump", ["jump"]],
 	["Sprint (hold)", ["sprint"]],
 	["Turn the camera (hold and drag)", ["camera_orbit"]],
 	["Zoom in / out", ["camera_zoom_in", "camera_zoom_out"]],
+	["Take out a tool (pickaxe, sword, axe, sickle, rod)", ["=1 - 5"]],
+	["Use the tool: mine, chop, fish, or open a shop", ["use_tool"]],
+	["Fish", ["interact"]],
+	["Inventory", ["inventory"]],
+	["Impz buffs", ["holder_buffs"]],
+	["Player profile", ["profile"]],
 	["Customize your Imp", ["customize"]],
 	["Teleport menu (tames an animal you look at)", ["teleport"]],
-]
-const TEST_KEYS := [
-	["Show FPS and position", ["toggle_debug"]],
-	["Next biome (resource world)", ["debug_next_biome"]],
-	["Day / night", ["toggle_day_night"]],
-	["Very fast sprint", ["toggle_fast_sprint"]],
-	["Free camera (debug builds)", ["toggle_camera_mode"]],
+	["Chat (type, then Enter to send)", ["=Enter"]],
 ]
 
 var fullscreen := false
@@ -270,19 +271,16 @@ func _render_controls() -> void:
 	for row in CONTROLS:
 		_key_row(row[0], _keys_for(row[1]))
 	_key_row("Settings, or close a menu", ["Esc"])
-	if not OS.is_debug_build():            # the test keys (fast sprint, biome teleport) only work in test builds
-		_note("Keys can't be changed yet.")
-		return
-	_heading("Test keys")
-	for row in TEST_KEYS:
-		_key_row(row[0], _keys_for(row[1]))
-	_note("Keys can't be changed yet. Mining, the inventory and stations (I, F, Q, T) come back to the hub and resource world later.")
+	_note("Keys can't be changed yet.")
 
 
 ## Every key bound to these actions, in order, without repeats ("W", "Up", "Right mouse").
 func _keys_for(actions: Array) -> Array:
 	var out := []
 	for action in actions:
+		if action.begins_with("="):
+			out.append(action.substr(1))
+			continue
 		if not InputMap.has_action(action):
 			continue
 		for ev in InputMap.action_get_events(action):

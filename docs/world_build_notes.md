@@ -40,7 +40,7 @@ godot-game/
   scenes/   main.tscn, hub/hub_world.tscn, resource/resource_world.tscn, player/imp_player.tscn, shared/portal.tscn,
             hub/*_placeholder.tscn, hub/hub_castle.tscn, resource/*_placeholder.tscn, resource/ores/*_vein_placeholder.tscn,
             test/flat_test_world.tscn, test/model_lineup.tscn
-  scripts/  main.gd, debug_overlay.gd
+  scripts/  main.gd
             player/   imp_player.gd (controller + camera), imp_visual.gd (placeholder imp)
             terrain/  world_data.gd (loads the baked data), terrain_world.gd (chunks, colliders, far mesh, material)
             world/    game_world.gd, scatter.gd, hub_town.gd, hub_castle.gd, resource_landmarks.gd, portal.gd,

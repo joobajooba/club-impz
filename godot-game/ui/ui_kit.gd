@@ -220,7 +220,7 @@ static func pixel_texture(rows: Array, color: Color) -> Texture2D:
 
 ## A small square black HUD button showing a pixel icon (Settings, Profile), named by its tooltip.
 ## 28 px, half the first size (J00BA, 2026-11-07): the icon is scaled down to fit inside the frame.
-const ICON_BUTTON := 28
+const ICON_BUTTON := 51                  # the Profile and Settings buttons top right (28, then 34, then x1.5 on 2026-12-12)
 
 static func icon_button(rows: Array, tip: String) -> Button:
 	var b := Button.new()

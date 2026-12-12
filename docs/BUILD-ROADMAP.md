@@ -80,7 +80,7 @@ Decided: what each crafted pickaxe costs in ingots (D-006). Test values until yo
 - [x] Furnace in the scene: F opens it. **Test recipe:** 2 ore make 1 ingot. Coal can't be smelted.
 - [x] Blacksmith's anvil in the scene: F opens it. Crafts each pickaxe for the D-006 ingots exactly. Shows what you have and what you need. **Test:** the blacksmith supplies the hilt.
 - [x] Players start with only the Stone pickaxe. Crafting adds a pickaxe and puts it in your hand. Q cycles the pickaxes you own.
-- [x] **Test tools** in Settings, so reviewers can try every tier quickly: refill energy, +20 of every ore, unlock all pickaxes. Remove before launch.
+- [x] **Test tools** in Settings, so reviewers can try every tier quickly: refill energy, +20 of every ore, unlock all pickaxes. Removed from the inventory on 2026-12-12 (the functions stay in `inventory.gd` for the automated tests).
 - [x] Replace the test values with the decided rules (done in Godot, G5): ore per ingot by tier (D-054), Coal as fuel (D-055), Void and Cosmic hilts from ingots and a gem (D-058), double gem chance with the Stellarite pickaxe (D-059), Titanite ingots for the Titanite pickaxe (D-060). Wood hilts stay free as a test until lumbering exists.
 
 ### Mining: what's left after M5
