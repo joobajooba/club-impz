@@ -1,7 +1,14 @@
 extends Node3D
 ## A mob wandering in the resource world: one of the Blockbench mobs in assets/models/mobs (cow, highland cow,
 ## pig, wolf, ogre, stone golem, dragon, pale dragon, ember dragon), with its idle / walk / run animations.
-## Placed by resource_landmarks.gd (game_worlds.md section 4.8 mob ideas). No combat or hunting yet.
+## Placed by resource_landmarks.gd (game_worlds.md section 4.8 mob ideas).
+##
+## Fighting (J00BA 2026-12-12, D-151): a sword swing that lands next to a mob hurts it (scripts/player/
+## mob_fighter.gd). It flashes red, is knocked back a little and shows a health bar; at 0 hit points it falls
+## over and its drops (its hunting tier's hide, sometimes the trophy) land on the ground. It comes back at
+## full health after RESPAWN seconds. Hits and deaths are this player's own: other players' games keep
+## showing it (the server doesn't keep mobs yet). A solid body (layer 16, which the player collides with, the
+## camera doesn't) keeps the player from walking through it.
 ##
 ## Wandering is worked out from the clock, not simulated: time is cut into legs of LEG seconds, and leg k goes
 ## from spot k to spot k+1 round the mob's home (spots come from its seed, on dry walkable ground). Each leg the
@@ -62,6 +69,22 @@ const INFO := {
 const TAG_NEAR := 10.0            # nametag fully shown within this many metres, gone by TAG_FAR
 const TAG_FAR := 14.0
 const EARSHOT := 45.0             # the player hears its calls within this many metres
+const MOB_LAYER := 16            # the player's mask has it; the camera's spring arm doesn't, so it doesn't snap in
+const RESPAWN := 45.0            # seconds a killed mob stays away (Proposed)
+const BAR_SHOWN := 6.0           # seconds the health bar stays up after a hit
+var max_hp := 30
+var hp := 30
+var dead := false
+var _dead_until := 0.0
+var _knock := Vector3.ZERO       # knockback, added to the wander position and fading out
+var _bar_until := 0.0
+var _flash := 0.0
+var _bar_back: Sprite3D
+var _bar_fill: Sprite3D
+var _solid: AnimatableBody3D
+var _box := AABB()               # the model's box in the mob's own space, unscaled
+static var _boxes := {}          # kind -> AABB
+static var _flash_mat: StandardMaterial3D
 var _tag: Label3D
 var _voice: AudioStreamPlayer3D
 var _calls: Array[AudioStream] = []
@@ -102,14 +125,31 @@ func _ready() -> void:
 	add_child(_voice)
 	_next_call = Time.get_ticks_msec() / 1000.0 + _hash01(mob_seed, 3) * 12.0
 	_anim = _body.find_children("*", "AnimationPlayer", true, false).front() as AnimationPlayer
+	add_to_group("mob")
+	var row: Dictionary = GameData.tier_row("hunting", kind)
+	max_hp = int(row.get("hp", 30))
+	hp = max_hp
+	_box = _model_box()
+	_add_solid(info)
+	_add_bar(info)
 	var k: Dictionary = KINDS[kind]
 	# a leg is long enough to walk across the home area and still idle a while
 	_leg_len = maxf(10.0, 2.0 * (radius if radius > 0.0 else float(k.radius)) * maxf(size, 0.6) / (float(k.walk) * size) / 0.7)
 	_update(true)
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+	if dead:
+		if Time.get_unix_time_from_system() >= _dead_until:
+			_respawn()
+		return
+	_knock = _knock.move_toward(Vector3.ZERO, delta * 3.0)
+	if _flash > 0.0:
+		_flash -= delta
+		if _flash <= 0.0:
+			_set_overlay(null)
 	_update(false)
+	_update_bar()
 
 
 func _update(force: bool) -> void:
@@ -142,6 +182,7 @@ func _update(force: bool) -> void:
 		pos = a.lerp(b, s)
 		anim = "run" if running else "walk"
 		_yaw = atan2(-(b.x - a.x), -(b.z - a.z))      # the models face -z
+	pos += _knock
 	pos.y = data.height(pos.x, pos.z) - 0.05
 	global_position = pos
 	rotation.y = lerp_angle(rotation.y, _yaw, 0.15) if not force else _yaw
@@ -241,3 +282,160 @@ func _near_player(d: float) -> void:
 		_voice.play()
 		_next_call = now + randf_range(9.0, 24.0)
 
+
+
+
+# --- fighting (D-151) ---------------------------------------------------------------------------------------
+
+## How far the mob's body reaches out from its middle, in metres (for the sword's reach).
+func body_radius() -> float:
+	return 0.5 * maxf(_box.size.x, _box.size.z) * 0.75 * size
+
+
+## The middle of its body, in the world.
+func body_centre() -> Vector3:
+	return global_transform * _box.get_center()
+
+
+## A sword hit for `damage` from `from` (the player). Returns true if it killed the mob.
+func hit(damage: int, from: Vector3) -> bool:
+	if dead:
+		return false
+	hp = maxi(0, hp - damage)
+	_bar_until = Time.get_ticks_msec() / 1000.0 + BAR_SHOWN
+	_flash = 0.12
+	_set_overlay(_flash_material())
+	var away := global_position - from
+	away.y = 0.0
+	if away.length() > 0.01:                          # big mobs hardly move
+		_knock += away.normalized() * clampf(30.0 / float(max_hp), 0.08, 0.6)
+	if not _calls.is_empty() and randf() < 0.5:
+		_voice.stream = _calls[randi() % _calls.size()]
+		_voice.pitch_scale = randf_range(1.15, 1.3)
+		_voice.play()
+	if hp <= 0:
+		_die()
+		return true
+	return false
+
+
+func _die() -> void:
+	dead = true
+	_dead_until = Time.get_unix_time_from_system() + RESPAWN
+	_solid.process_mode = Node.PROCESS_MODE_DISABLED
+	(_solid.get_child(0) as CollisionShape3D).disabled = true
+	_tag.visible = false
+	_bar_back.visible = false
+	_bar_fill.visible = false
+	_set_overlay(null)
+	if _anim:
+		_anim.pause()
+	var tw := create_tween().set_parallel()
+	tw.tween_property(_body, "rotation:z", PI * 0.5, 0.45).set_ease(Tween.EASE_IN)
+	tw.tween_property(_body, "position:y", _box.size.x * 0.25, 0.45)
+	tw.chain().tween_property(_body, "scale", Vector3.ONE * 0.01, 0.5).set_delay(0.6)
+	tw.chain().tween_callback(func(): _body.visible = false)
+
+
+func _respawn() -> void:
+	dead = false
+	hp = max_hp
+	_knock = Vector3.ZERO
+	_body.rotation = Vector3.ZERO
+	_body.position = Vector3.ZERO
+	_body.scale = Vector3.ONE * 0.01
+	_body.visible = true
+	(_solid.get_child(0) as CollisionShape3D).disabled = false
+	_solid.process_mode = Node.PROCESS_MODE_INHERIT
+	_playing = ""
+	_update(true)
+	create_tween().tween_property(_body, "scale", Vector3.ONE, 0.5).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_BACK)
+
+
+## The model's box in the mob's own space (unscaled), from its meshes at rest. Worked out once per kind.
+func _model_box() -> AABB:
+	if _boxes.has(kind):
+		return _boxes[kind]
+	var box := AABB()
+	var first := true
+	var inv := _body.global_transform.affine_inverse()
+	for mi: MeshInstance3D in _body.find_children("*", "MeshInstance3D", true, false):
+		var b: AABB = (inv * mi.global_transform) * mi.get_aabb()
+		box = b if first else box.merge(b)
+		first = false
+	_boxes[kind] = box
+	return box
+
+
+## The solid body: a box a little narrower than the model (wings and tails stick out of it), turning and
+## moving with the mob.
+func _add_solid(_info: Dictionary) -> void:
+	_solid = AnimatableBody3D.new()
+	_solid.name = "solid"
+	_solid.sync_to_physics = false
+	_solid.collision_layer = MOB_LAYER
+	_solid.collision_mask = 0
+	var shape := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(_box.size.x * 0.75, _box.size.y * 0.9, _box.size.z * 0.75)
+	shape.shape = box
+	shape.position = _box.get_center()
+	_solid.add_child(shape)
+	add_child(_solid)
+
+
+## The health bar over the nametag: a dark back and a fill in front of it, shown for a while after each hit.
+## Both are opaque and drawn over everything, the fill last (render_priority), so neither hides the other.
+func _add_bar(info: Dictionary) -> void:
+	var img := Image.create(100, 12, false, Image.FORMAT_RGBA8)
+	img.fill(Color.WHITE)
+	var tex := ImageTexture.create_from_image(img)
+	_bar_back = Sprite3D.new()
+	_bar_back.name = "health_bar"
+	_bar_fill = Sprite3D.new()
+	_bar_fill.name = "health_fill"
+	for sp: Sprite3D in [_bar_back, _bar_fill]:
+		sp.texture = tex
+		sp.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		sp.no_depth_test = true
+		sp.shaded = false
+		sp.transparent = false
+		sp.pixel_size = 0.011
+		sp.region_enabled = true
+		sp.centered = false
+		sp.position = Vector3(0, float(info.height) + 0.75 / size, 0)
+		sp.scale = Vector3.ONE / size
+		sp.visible = false
+		add_child(sp)
+	_bar_back.region_rect = Rect2(0, 0, 100, 12)
+	_bar_back.offset = Vector2(-50, -6)
+	_bar_back.modulate = Color(0.06, 0.06, 0.08)
+	_bar_back.render_priority = 10
+	_bar_fill.region_rect = Rect2(0, 0, 96, 8)
+	_bar_fill.offset = Vector2(-48, -4)
+	_bar_fill.render_priority = 11
+
+
+func _update_bar() -> void:
+	var show := Time.get_ticks_msec() / 1000.0 < _bar_until and _body.visible
+	_bar_back.visible = show
+	_bar_fill.visible = show
+	if not show:
+		return
+	var f := float(hp) / float(max_hp)
+	_bar_fill.region_rect = Rect2(0, 0, maxf(1.0, round(96.0 * f)), 8)
+	_bar_fill.modulate = Color("#e84a3a").lerp(Color("#5fd35a"), f)
+
+
+static func _flash_material() -> StandardMaterial3D:
+	if _flash_mat == null:
+		_flash_mat = StandardMaterial3D.new()
+		_flash_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_flash_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		_flash_mat.albedo_color = Color(1.0, 0.15, 0.1, 0.5)
+	return _flash_mat
+
+
+func _set_overlay(mat: Material) -> void:
+	for mi: MeshInstance3D in _body.find_children("*", "MeshInstance3D", true, false):
+		mi.material_overlay = mat

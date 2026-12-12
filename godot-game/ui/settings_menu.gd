@@ -40,7 +40,7 @@ const CONTROLS := [
 	["Turn the camera (hold and drag)", ["camera_orbit"]],
 	["Zoom in / out", ["camera_zoom_in", "camera_zoom_out"]],
 	["Take out a tool (pickaxe, sword, axe, sickle, rod)", ["=1 - 5"]],
-	["Use the tool: mine, chop, fish, or open a shop", ["use_tool"]],
+	["Use the tool: mine, chop, fish, attack a mob with the sword, or open a shop", ["use_tool"]],
 	["Fish", ["interact"]],
 	["Inventory", ["inventory"]],
 	["Impz buffs", ["holder_buffs"]],

@@ -67,12 +67,12 @@ func _expected(t: Dictionary) -> Dictionary:
 	var cord := {nettle_bundle = 1}
 	match t.kind:
 		"pickaxe", "sickle":
-			return _sum(_sum(PICKAXE_INGOTS[i], {HILT[i]: 1}), cord if t.tier <= 5 else {hare_leather = 1})
+			return _sum(_sum(PICKAXE_INGOTS[i], {HILT[i]: 1}), cord if t.tier <= 5 else {pig_leather = 1})
 		"axe":
 			var half := {}
 			for k in PICKAXE_INGOTS[i]:
 				half[k] = ceili(PICKAXE_INGOTS[i][k] / 2.0)
-			return _sum(_sum(half, {HILT[i]: 1}), cord if t.tier <= 5 else {hare_leather = 1})
+			return _sum(_sum(half, {HILT[i]: 1}), cord if t.tier <= 5 else {pig_leather = 1})
 		"rod":
 			var reel: Dictionary = {tin_ingot = 1} if t.tier <= 4 else ({copper_ingot = 1} if t.tier <= 7 else {tin_ingot = 1, copper_ingot = 1})
 			return _sum(_sum({GameData.tiers.lumbering[t.tier - 2].made: 10}, reel), cord)
@@ -82,7 +82,7 @@ func _expected(t: Dictionary) -> Dictionary:
 
 
 func _check_recipes() -> void:
-	var counts := {pickaxe = 9, axe = 9, sickle = 9, rod = 9, bow = 15}
+	var counts := {pickaxe = 9, axe = 9, sickle = 9, rod = 9, bow = 8}   # 9 bows since D-151 (the old ladder had 16)
 	for kind in counts:
 		var n := 0
 		for t in GameData.tools_of[kind]:
@@ -99,11 +99,11 @@ func _check_recipes() -> void:
 		_ok(n == counts[kind], "%d crafted %ss" % [counts[kind], kind])
 	_ok(not GameData.is_assembled(GameData.tools.bronze_sword), "swords keep their old recipe")
 	var ids := ["bronze_pickaxe_head", "stellarite_axe_head", "gold_sickle_blade", "ash_rod_blank", "voidwood_rod_blank",
-			"fox_bow_wrap", "eclipse_dragon_bow_wrap", "nettle_cord", "hare_leather_strip", "tin_reel", "copper_reel", "bronze_reel", "bow_stave"]
+			"cow_bow_wrap", "ember_dragon_bow_wrap", "nettle_cord", "pig_leather_strip", "tin_reel", "copper_reel", "bronze_reel", "bow_stave"]
 	for id in ids:
 		_ok(GameData.items.has(id), "item %s exists (6.1)" % id)
 	var parts := GameData.items.keys().filter(func(id): return GameData.items[id].kind == "part")
-	_ok(parts.size() == 57, "57 new bag items (6.1), got %d" % parts.size())
+	_ok(parts.size() == 50, "50 new bag items (6.1 had 57 with sixteen bows), got %d" % parts.size())
 	for id in parts:
 		_ok(GameData.item_icon(id) != null, "%s has an icon" % id)
 
@@ -210,9 +210,9 @@ func _check_inlays() -> void:
 	_ok(Inventory.socket_fits(T.iron_pickaxe, "sapphire"), "tier 3 takes a tier 2 gem")
 	_ok(Inventory.socket_fits(T.ash_rod, "river_pearl"), "pearls fit (D-134)")
 	_ok(not Inventory.socket_fits(T.bronze_axe, "ash_sap"), "sap doesn't fit")
-	_ok(not Inventory.socket_fits(T.fox_bow, "lucky_foot"), "trophies don't fit")
-	_ok(Inventory.socket_fits(T.eclipse_dragon_bow, "eclipsium") and Inventory.socket_fits(T.eclipse_dragon_bow, "star_pearl"), "tier 16 bows take the top gem and pearl")
-	_ok(not Inventory.socket_fits(T.eclipse_dragon_bow, "arcanium"), "but nothing below")
+	_ok(not Inventory.socket_fits(T.cow_bow, "curly_tail"), "trophies don't fit")
+	_ok(Inventory.socket_fits(T.ember_dragon_bow, "painite") and Inventory.socket_fits(T.ember_dragon_bow, "star_pearl"), "the tier 9 bow takes tier 8 gems and up")
+	_ok(not Inventory.socket_fits(T.ember_dragon_bow, "diamond"), "but nothing below")
 	_ok(not Inventory.socket_fits(T.stone_pickaxe, "eclipsium"), "starter tools have no socket")
 	_reset()
 	_ok(is_equal_approx(Inventory.rare_boost("mining"), 1.0), "no boost with the Stone pickaxe")
@@ -273,7 +273,7 @@ func _check_menus() -> void:
 	add_child(shop)
 	shop.open("merchant")
 	_ok("nettle_cord" in shop._items_for("foraging"), "a held part is in the merchant's tab (D-132)")
-	_ok(not "hare_leather_strip" in shop._items_for("hunting"), "parts the player doesn't hold aren't")
+	_ok(not "pig_leather_strip" in shop._items_for("hunting"), "parts the player doesn't hold aren't")
 	shop.queue_free()
 
 
