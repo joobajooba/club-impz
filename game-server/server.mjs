@@ -572,14 +572,38 @@ setInterval(() => {
   for (const [k, c] of perMinute) if (now - c.start > 60000) perMinute.delete(k);
 }, 60000);
 
+const PROXY_BODY_MAX = 16 * 1024;     // a username save, sign-in or claim is well under 1 KB
+
+// The request body, read whole (at most PROXY_BODY_MAX bytes; null if it's bigger).
+async function readBody(req) {
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of req) {
+    size += chunk.length;
+    if (size > PROXY_BODY_MAX) return null;
+    chunks.push(chunk);
+  }
+  return Buffer.concat(chunks);
+}
+
+// The body is read first and sent whole, not streamed: fetch can't send a streamed body again after a
+// redirect, and impz.club redirects to www.impz.club, so every POST (username save, sign-in, claim) failed
+// with "fetch failed" when SITE had no www (fixed 2026-12-12).
 async function proxy(req, res, url) {
   const headers = { Accept: "application/json", "Content-Type": "application/json" };
   if (req.headers["x-impz-session"]) headers["x-impz-session"] = req.headers["x-impz-session"];
+  let body;
+  if (req.method !== "GET" && req.method !== "HEAD") {
+    body = await readBody(req);
+    if (body === null) {
+      res.writeHead(413, { "Content-Type": "application/json" }).end(JSON.stringify({ error: "request too large" }));
+      return;
+    }
+  }
   const upstream = await fetch(SITE + url.pathname + url.search, {
     method: req.method,
     headers,
-    body: req.method === "GET" || req.method === "HEAD" ? undefined : req,
-    duplex: "half",
+    body,
     signal: AbortSignal.timeout(30000),
   });
   res.writeHead(upstream.status, {

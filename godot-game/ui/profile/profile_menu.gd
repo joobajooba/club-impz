@@ -310,7 +310,7 @@ func _close_picker() -> void:
 func _refresh() -> void:
 	if not visible:
 		return
-	_test_tag.visible = _testing()
+	_test_tag.visible = false          # the red tag is hidden (the user, 2026-12-12)
 	_refresh_left()
 	for key in _tab_buttons:
 		_style_tab(_tab_buttons[key], key == tab and _picker == "")
@@ -405,12 +405,6 @@ func _render_stats() -> void:
 	list.add_child(head)
 	head.add_child(UIKit.label("Skill Levels", Color.WHITE, 18))
 	head.add_child(UIKit.spacer())
-	if is_self:
-		var test := UIKit.label("TEST: saved on this computer", UIKit.SHORT, 12)
-		test.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		test.tooltip_text = "XP is kept on this computer until the server grants it"
-		test.mouse_filter = Control.MOUSE_FILTER_PASS
-		head.add_child(test)
 	if profile.has("total"):
 		var total := UIKit.label("Total level %d" % int(profile.total), UIKit.RARE, 15)
 		total.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -583,8 +577,6 @@ func _render_tree() -> void:
 	var lv := UIKit.label(("Level %d" % level) if level >= 0 else "Level: " + NOT_BUILT, UIKit.RARE if level >= 0 else UIKit.MUTED, 16)
 	lv.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	head.add_child(lv)
-	if _testing():
-		head.add_child(UIKit.label("TEST data", UIKit.SHORT, 13))
 	head.add_child(UIKit.spacer())
 	var close_button := UIKit.button("Close", true, _close_tree)
 	close_button.custom_minimum_size = Vector2(90, MIN_TAP)
@@ -707,40 +699,19 @@ func _skill_row(key: String, s: Dictionary) -> Button:
 
 # --- Trophies --------------------------------------------------------------------------------
 
+## Coming soon for now (the user, 2026-12-12): the trophy grid comes back when trophies are built.
 func _render_trophies() -> void:
-	var list := _trophies()
-	if list.is_empty():
-		_content.add_child(UIKit.label("Trophies: " + NOT_BUILT, UIKit.MUTED, 16))
-		return
-	var earned: Array = profile.get("earned", [])
-	_content.add_child(UIKit.label("Trophies %d / %d" % [earned.size(), list.size()], Color.WHITE, 18))
-	var grid := GridContainer.new()
-	grid.columns = 8
-	grid.add_theme_constant_override("h_separation", 8)
-	grid.add_theme_constant_override("v_separation", 8)
-	_content.add_child(grid)
-	for t in list:
-		var got: bool = t.id in earned
-		var tip := _trophy_text(t, got)
-		grid.add_child(_slot_button(str(t.name).trim_prefix("TEST ").left(1), not got, "", tip,
-			func(): _detail["trophies"] = tip.replace("\n", "  ·  "); _refresh()))
-	_content.add_child(_vspace())
-	_content.add_child(UIKit.divider())
-	var info := UIKit.label(_detail.get("trophies", "Click a trophy to see where it comes from."),
-		Color.WHITE if _detail.has("trophies") else UIKit.MUTED, 14)
-	info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	info.custom_minimum_size.y = 44
-	_content.add_child(info)
-
-
-## Tooltip order (section 4.3): name, kind, what it gives, where it comes from.
-func _trophy_text(t: Dictionary, got: bool) -> String:
-	var reward := "no reward"
-	if t.has("title"):
-		reward = "the title \"%s\"" % title_name(t.title)
-	elif t.has("emblem"):
-		reward = "the emblem \"%s\"" % _find(_emblems(), t.emblem).get("name", "")
-	return "%s\nTrophy · %s\nGives %s\nFrom the challenge: %s" % [t.name, "earned" if got else "not earned yet", reward, t.challenge]
+	var box := VBoxContainer.new()
+	box.alignment = BoxContainer.ALIGNMENT_CENTER
+	box.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	box.add_theme_constant_override("separation", 8)
+	_content.add_child(box)
+	var head := UIKit.label("Trophies", Color.WHITE, 22)
+	head.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box.add_child(head)
+	var soon := UIKit.label("Coming soon", UIKit.RARE, 18)
+	soon.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box.add_child(soon)
 
 
 # --- Collection ------------------------------------------------------------------------------
