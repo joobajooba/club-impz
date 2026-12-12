@@ -49,9 +49,8 @@ const WORLDS := {
 @onready var player: CharacterBody3D = $imp_player
 @onready var fade_rect: ColorRect = $fade_layer/fade_rect
 
-## Camera mode (key 7) lets you fly around without the imp. It is a dev / screenshot tool: in an MMO a free
-## camera in the shipped game would let anyone scout the whole map, so release builds only get it when this is on.
-@export var camera_mode_in_release := false
+## The free camera flies around without the imp. It is only for testing and screenshots (--cam, --look_at): the
+## dev keys that opened it in game were removed on 2026-12-12, as a free camera would let anyone scout the map.
 
 var current_world: Node = null
 const FREE_CAMERA := preload("res://scripts/player/free_camera.gd")
@@ -312,10 +311,6 @@ func _unhandled_input(event: InputEvent) -> void:
 		inventory_ui.visible = false
 		get_viewport().set_input_as_handled()
 		return
-	if event.is_action_pressed("toggle_camera_mode") and not busy:
-		if OS.is_debug_build() or camera_mode_in_release:
-			set_camera_mode(free_cam == null)
-			get_viewport().set_input_as_handled()
 
 
 func set_camera_mode(on: bool) -> void:

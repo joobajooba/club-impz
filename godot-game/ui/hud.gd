@@ -88,7 +88,7 @@ func _process(_delta: float) -> void:
 	_level_row.tooltip_text = _level_tip()          # the rested time grows while away
 
 
-## 1 to 5: take out the tool in that slot of the tool bar (Alt+3 to Alt+7 are the debug keys).
+## 1 to 5: take out the tool in that slot of the tool bar.
 func _unhandled_input(event: InputEvent) -> void:
 	var k := event as InputEventKey
 	if k == null or not k.pressed or k.echo or k.alt_pressed or k.ctrl_pressed or k.meta_pressed:
@@ -541,11 +541,6 @@ func _build_toolbar() -> Control:
 	_tool_name.add_theme_constant_override("outline_size", 4)
 	_tool_name.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	box.add_child(_tool_name)
-	var hint := UIKit.label("1-5 tools  ·  Click/E use  ·  I inventory  ·  B buffs", UIKit.MUTED, 20)
-	hint.add_theme_color_override("font_outline_color", UIKit.OUTLINE)
-	hint.add_theme_constant_override("outline_size", 4)
-	hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	box.add_child(hint)
 	return box
 
 
