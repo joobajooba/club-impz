@@ -25,6 +25,7 @@ import { fileURLToPath } from "node:url";
 import { WebSocketServer } from "ws";
 import { cleanChat, checkChat } from "./chat_filter.mjs";
 import { checkSave, loadPrices, openStore, settle } from "./saves.mjs";
+import { checkPost, cleanHandle, hasRoom, nextReset, slotOf, withKey } from "./promo.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT || process.argv[2] || 8080);   // `node server.mjs 8060` works too
@@ -400,6 +401,60 @@ async function flushSave(p) {
   } else send(p, { t: "saved", rev: out.rev });
 }
 
+// --- the jester's promo (promo.mjs) ----------------------------------------------------------------
+// {t: "promo", handle, url}: a signed-in player claims the Daily Crate Key for a post about the game. The
+// answer is {t: "promo", ok, why, next_in, handle, granted}. With a save store the key goes straight into the
+// server's copy of the save (sent back as {t: "cloud"}), granted "server"; without one, claims are kept in
+// memory and the game adds the key itself, granted "device".
+const memPromo = new Map();            // wallet -> { slot, handle } when there is no save store
+async function claimPromo(p, handleText, url) {
+  const now = Math.floor(Date.now() / 1000);
+  const reply = (fields) => players.has(p.id) && send(p, { t: "promo", next_in: nextReset(now), ...fields });
+  const wallet = p.wallet;
+  if (!wallet) return reply({ ok: false, why: "sign_in" });
+  const handle = cleanHandle(handleText);
+  if (!handle) return reply({ ok: false, why: "bad_handle" });
+  // cheap checks first, so a claimed slot or a taken handle doesn't ask X at all
+  const before = store ? (await store.get(wallet).catch(() => null))?.meta?.promo : memPromo.get(wallet);
+  if (before?.slot === slotOf(now)) return reply({ ok: false, why: "claimed" });
+  if (before?.handle && before.handle !== handle) return reply({ ok: false, why: "other_handle", handle: before.handle });
+  const owner = store?.walletOfHandle ? await store.walletOfHandle(handle).catch(() => "")
+    : [...memPromo].find(([, c]) => c.handle === handle)?.[0] ?? "";
+  if (owner && owner !== wallet) return reply({ ok: false, why: "handle_taken" });
+  let post;
+  try {
+    post = await checkPost(handle, url, now);
+  } catch (error) {
+    console.error(`promo: X lookup failed (${error.message})`);
+    return reply({ ok: false, why: "x_unavailable" });
+  }
+  if (!post.ok) return reply({ ok: false, why: post.why });
+  const promo = { slot: slotOf(now), handle, post: post.id, at: now };
+  if (!store) {
+    memPromo.set(wallet, promo);
+    console.log(`#${p.id} ${p.name}: promo key (device) for @${handle}`);
+    return reply({ ok: true, granted: "device", handle });
+  }
+  if (!p.cloud || p.cloud.wallet !== wallet) return reply({ ok: false, why: "no_save" });
+  await flushSave(p);                                 // the game's last changes first, so none are lost
+  const out = await withWallet(wallet, async () => {
+    const rec = await store.get(wallet);
+    if (!rec) return { why: "no_save" };
+    if (rec.meta?.promo?.slot === promo.slot) return { why: "claimed" };
+    if (!hasRoom(rec.data)) return { why: "full" };
+    const data = withKey(rec.data);
+    const ok = await store.put(wallet, { rev: rec.rev + 1, data, meta: { ...rec.meta, promo } }, rec.rev);
+    return ok ? { rev: rec.rev + 1, data } : { why: "busy" };
+  }).catch((error) => {
+    console.error(`promo save failed for ${wallet.slice(0, 8)}: ${error.message}`);
+    return { why: "unavailable" };
+  });
+  if (out.why) return reply({ ok: false, why: out.why });
+  if (players.has(p.id)) send(p, { t: "cloud", wallet, rev: out.rev, data: out.data });
+  console.log(`#${p.id} ${p.name}: promo key (server) for @${handle}`);
+  return reply({ ok: true, granted: "server", handle });
+}
+
 async function setLook(p, look) {
   const shown = await allowedLook(look, p.wallet);
   if (players.has(p.id)) p.look = shown;
@@ -488,6 +543,13 @@ async function onMessage(p, msg) {
         if (players.has(p.id)) broadcast({ t: "update", id: p.id, name: p.name, guest: p.guest, look: p.look });
         if (players.has(p.id)) await openCloud(p);
       });
+      return;
+    }
+    case "promo": {
+      // the jester's promo: a post on X for a Daily Crate Key (claimPromo)
+      if (!p.ready) return;
+      const handle = String(msg.handle ?? "").slice(0, 32), url = String(msg.url ?? "").slice(0, 300);
+      throttled(p, "promo", () => claimPromo(p, handle, url));
       return;
     }
     case "save": {

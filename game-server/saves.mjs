@@ -10,7 +10,7 @@
 //     The key is a server secret, set in Render's environment: never in the repo, the game or the website.
 //   SAVE_DIR: one JSON file per wallet in that folder (local testing).
 //   Neither: server saving is off and the game keeps its save on the device, as before.
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, rename, writeFile } from "node:fs/promises";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -161,6 +161,21 @@ export function fileStore(dir) {
   return {
     kind: `folder ${dir}`,
     get,
+    // The wallet an X handle is linked to by the jester's promo (promo.mjs), or "".
+    async walletOfHandle(handle) {
+      let names = [];
+      try {
+        names = await readdir(dir);
+      } catch {
+        return "";
+      }
+      for (const name of names) {
+        if (!/^0x[0-9a-f]{40}\.json$/.test(name)) continue;
+        const rec = await get(name.slice(0, -5)).catch(() => null);
+        if (rec?.meta?.promo?.handle === handle) return name.slice(0, -5);
+      }
+      return "";
+    },
     async put(wallet, rec, expect) {
       checkWallet(wallet);
       if (((await get(wallet))?.rev ?? 0) !== expect) return false;
@@ -197,6 +212,13 @@ export function restStore(url, key, table) {
       const r = await call("GET", `wallet=eq.${wallet}&select=rev,data,meta`);
       if (r.status !== 200 || !Array.isArray(r.data)) throw fail("load", r);
       return r.data[0] ?? null;
+    },
+    // The wallet an X handle is linked to by the jester's promo (promo.mjs), or "".
+    async walletOfHandle(handle) {
+      if (!/^[a-z0-9_]{1,15}$/.test(handle)) return "";
+      const r = await call("GET", `meta->promo->>handle=eq.${handle}&select=wallet&limit=1`);
+      if (r.status !== 200 || !Array.isArray(r.data)) throw fail("handle lookup", r);
+      return r.data[0]?.wallet ?? "";
     },
     async put(wallet, rec, expect) {
       checkWallet(wallet);

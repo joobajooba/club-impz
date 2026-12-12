@@ -33,7 +33,7 @@ var _resend := false                     # something changed while waiting
 ## The title and emblem equipped on the player profile (ids, "" = none). Kept here rather than in the
 ## ProfileMenu autoload so they are loaded before any menu or the HUD reads them.
 signal profile_changed
-var profile := {title = "", emblem = ""}
+var profile := {title = "", emblem = "", x = "", x_confirmed = ""}   # x: the X handle linked in the jester's menu
 
 var _timer := Timer.new()
 
