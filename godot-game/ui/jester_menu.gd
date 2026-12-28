@@ -67,6 +67,9 @@ func _signed_in() -> bool:
 
 
 func _render() -> void:
+	if not AgeGate.can_link_wallet():                                  # claiming needs a wallet account
+		_note("The jester has nothing for you today. Try the princess's quests!")
+		return
 	var top := UIKit.label("\"A post for the court, and a key for your pocket! Tell the world of Club Impz, once every twelve hours.\"", JESTER, 15)
 	top.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_list.add_child(top)

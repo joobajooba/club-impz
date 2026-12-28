@@ -3,6 +3,7 @@ extends CanvasLayer
 ## connect a wallet with Glyph and use the impz.club account of that wallet (account_panel.gd): the same
 ## username, email and wallet as on the website.
 ## Loaded as an autoload (ProfileUI in project.godot), so it sits on top of every scene.
+## Players under 18 are guests (AgeGate, D-153): the menu only says so, with nothing to connect.
 ## The wallet connection itself isn't kept: after reloading the page, connect again (the sign-in is kept).
 
 const WalletBridge := preload("res://ui/profile/wallet_bridge.gd")
@@ -24,6 +25,7 @@ var address_label: Label
 var chain_label: Label
 var address := ""
 var account: AccountPanel
+var account_divider: HSeparator
 
 
 func _ready() -> void:
@@ -36,6 +38,7 @@ func _ready() -> void:
 	wallet.account_changed.connect(_on_account_changed)
 	wallet.chain_changed.connect(_on_chain_changed)
 	_build()
+	AgeGate.answered.connect(_show_disconnected)
 	_show_disconnected()
 
 
@@ -112,14 +115,12 @@ func _build() -> void:
 	address_label.visible = false            # the Account part below shows the wallet
 	chain_label = _label("", MUTED, 14)
 	connected_box.add_child(chain_label)
-	var copy := _button("Copy address")
-	copy.pressed.connect(_copy_address)
-	connected_box.add_child(copy)
 	var disconnect_button := _button("Disconnect")
 	disconnect_button.pressed.connect(_on_disconnect_pressed)
 	connected_box.add_child(disconnect_button)
 
-	box.add_child(HSeparator.new())
+	account_divider = HSeparator.new()
+	box.add_child(account_divider)
 	account = AccountPanel.new(self)
 	box.add_child(account)
 
@@ -146,8 +147,10 @@ func _show_disconnected(message := "No wallet connected.") -> void:
 	profile_button.tooltip_text = "Profile"
 	if account:
 		account.set_wallet("")
-	status_label.text = message
-	connect_button.visible = true
+	status_label.text = message if AgeGate.can_link_wallet() else "You're playing as a guest. Your progress is kept on this device."
+	connect_button.visible = AgeGate.can_link_wallet()
+	account_divider.visible = AgeGate.can_link_wallet()
+	account.visible = AgeGate.can_link_wallet()
 	connect_button.disabled = false
 	connected_box.visible = false
 	_clear_wallet_list()
@@ -156,6 +159,8 @@ func _show_disconnected(message := "No wallet connected.") -> void:
 # --- Wallet flow ----------------------------------------------------------------
 
 func _on_connect_pressed() -> void:
+	if not AgeGate.can_link_wallet():
+		return
 	if not WalletBridge.is_supported():
 		status_label.text = "Glyph connects in the browser version of the game. Run `npm start` in web-wallet, then open http://localhost:8060."
 		return
@@ -194,7 +199,6 @@ func _on_connected(new_address: String, chain_id: int) -> void:
 	profile_button.tooltip_text = "Profile: " + WalletBridge.short_address(address)
 	status_label.text = "Wallet connected."
 	address_label.text = WalletBridge.short_address(address)
-	address_label.tooltip_text = address
 	chain_label.text = "Network: %s" % WalletBridge.chain_name(chain_id)
 	connect_button.visible = false
 	connected_box.visible = true
@@ -212,7 +216,6 @@ func _on_account_changed(new_address: String) -> void:
 		address = new_address
 		profile_button.tooltip_text = "Profile: " + WalletBridge.short_address(address)
 		address_label.text = WalletBridge.short_address(address)
-		address_label.tooltip_text = address
 		status_label.text = "Switched to another account."
 		account.set_wallet(address)
 
@@ -220,11 +223,6 @@ func _on_account_changed(new_address: String) -> void:
 func _on_chain_changed(chain_id: int) -> void:
 	if address != "":
 		chain_label.text = "Network: %s" % WalletBridge.chain_name(chain_id)
-
-
-func _copy_address() -> void:
-	DisplayServer.clipboard_set(address)
-	status_label.text = "Address copied."
 
 
 func _on_disconnect_pressed() -> void:

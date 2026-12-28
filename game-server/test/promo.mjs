@@ -86,7 +86,7 @@ function player(port, extra = {}) {
     return null;
   };
   return { ws, next, opened, send: (m) => ws.send(JSON.stringify(m)),
-    hello: () => ws.send(JSON.stringify({ t: "hello", world: "hub", p: [0, 0, 0], y: 0, m: 0, look: {}, ...extra })) };
+    hello: () => ws.send(JSON.stringify({ t: "hello", age: "18_plus", world: "hub", p: [0, 0, 0], y: 0, m: 0, look: {}, ...extra })) };
 }
 const now = () => Date.now() / 1000;
 const post = (handle, html = "Playing Club Impz! play.impz.club") => {

@@ -188,7 +188,7 @@ setInterval(() => {
 
 const players = new Map();             // id -> player
 
-// Global chat: everyone in every world sees it. Each message is cleaned (at most 100 characters), checked by
+// Global chat: everyone aged 14 or over, in every world, sees it. Each message is cleaned (at most 100 characters), checked by
 // chat_filter.mjs (slurs and abuse are refused, swearing starred out) and rate limited; the last CHAT_KEEP go to
 // new players in the welcome.
 const CHAT_KEEP = 30;
@@ -272,9 +272,16 @@ function throttled(p, key, run) {
   else w.timer = setTimeout(go, wait);
 }
 
+// Ages (D-153): chat is for 14 and over, signing in with a wallet for 18 and over, and everyone can play. The game
+// asks before it joins (ui/age_gate.gd) and says the group in its hello: "13_under", "14_17" or "18_plus". Anything
+// else is treated as the youngest, so a game that doesn't say gets neither. What a player may do is set once per
+// connection, kept in memory only, never saved, and never sent to other players.
+const MAY_CHAT = new Set(["14_17", "18_plus"]);
+const MAY_SIGN_IN = new Set(["18_plus"]);
+
 // Who the player is: a checked account's username and wallet, or a guest.
 async function identify(p, wallet, session) {
-  const account = await checkAccount(wallet, session);
+  const account = p.maySignIn ? await checkAccount(wallet, session) : null;
   if (!players.has(p.id)) return;
   p.wallet = account?.wallet || "";
   p.guest = !account?.username;
@@ -465,6 +472,8 @@ async function onMessage(p, msg) {
     case "hello": {
       if (p.ready || p.greeting) return;
       p.greeting = true;
+      p.mayChat = MAY_CHAT.has(msg.age);
+      p.maySignIn = MAY_SIGN_IN.has(msg.age);
       p.world = WORLDS.has(msg.world) ? msg.world : "hub";
       readState(p, msg, true);
       p.device = /^[0-9a-f]{32}$/.test(String(msg.device || "")) ? String(msg.device) : "";
@@ -476,7 +485,7 @@ async function onMessage(p, msg) {
       p.ready = true;
       const others = [...players.values()].filter((o) => o !== p && o.ready).map(publicInfo);
       send(p, { t: "welcome", id: p.id, name: p.name, guest: p.guest, look: p.look, players: others, online: others.length + 1,
-        events: [...events.values()].map(eventInfo), chat: chatLog });
+        events: [...events.values()].map(eventInfo), chat: p.mayChat ? chatLog : [] });
       broadcast({ t: "join", player: publicInfo(p) }, p);
       broadcast({ t: "online", n: countReady() });
       console.log(`join #${p.id} ${p.name}${p.wallet ? " " + p.wallet.slice(0, 8) : ""} (${countReady()} online)`);
@@ -512,6 +521,10 @@ async function onMessage(p, msg) {
       return;
     case "chat": {
       if (!p.ready) return;
+      if (!p.mayChat) {
+        send(p, { t: "chat_blocked", why: "age" });
+        return;
+      }
       const now = Date.now();
       p.chatTimes = (p.chatTimes || []).filter((t) => now - t < 5000);
       if (p.chatTimes.length >= 3 || now - (p.chatTimes.at(-1) || 0) < 700) {
@@ -530,7 +543,8 @@ async function onMessage(p, msg) {
       const line = { t: "chat", id: p.id, name: p.name, guest: p.guest, text: res.text };
       chatLog.push(line);
       if (chatLog.length > CHAT_KEEP) chatLog.shift();
-      broadcast(line);
+      const out = JSON.stringify(line);
+      for (const o of players.values()) if (o.ready && o.mayChat) send(o, out);
       return;
     }
     case "auth": {
@@ -764,7 +778,7 @@ wss.on("connection", (ws, req) => {
     return;
   }
   const p = {
-    ip, ws, id: nextId++, ready: false, name: "", guest: true, wallet: "", look: { ...BASE_LOOK },
+    ip, ws, id: nextId++, ready: false, mayChat: false, maySignIn: false, name: "", guest: true, wallet: "", look: { ...BASE_LOOK },
     world: "hub", pos: [0, 0, 0], yaw: 0, moving: 0, dirty: false, alive: true, window: Date.now(), count: 0,
   };
   p.name = guestName(p.id);

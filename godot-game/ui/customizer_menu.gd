@@ -186,6 +186,9 @@ func _option_row(slot: String, id: String, label: String, unlocked: bool) -> But
 
 
 func _render_saved() -> void:
+	if not AgeGate.can_link_wallet():
+		_note("There are no saved Impz when you play as a guest.")
+		return
 	if Look.wallet == "":
 		_note("Link your wallet in the Profile panel (top right) to see the Impz you saved on impz.club.")
 		return
@@ -237,11 +240,13 @@ func _status_text() -> String:
 			return "%s · %d Imp%s · traits from your Impz are unlocked." % [_short(Look.wallet), n, "" if n == 1 else "z"] + test
 		"error":
 			return Look.error + test
+	if not AgeGate.can_link_wallet():
+		return "You're playing as a guest: you have the base imp." + test
 	return "No wallet linked: you have the base imp. Link one in Profile (top right) to unlock your Impz' traits." + test
 
 
 static func _short(address: String) -> String:
-	return address.substr(0, 6) + "..." + address.right(4) if address.length() > 12 else address
+	return ProfileUI.WalletBridge.short_address(address)
 
 
 # --- preview ----------------------------------------------------------------------------

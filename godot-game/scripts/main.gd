@@ -293,7 +293,7 @@ func _ready() -> void:
 			print("FISH use -> ", player.fisher.use(), " target ", player.fisher.target))
 	if args.has("chop_at"):
 		get_tree().create_timer(float(args["chop_at"])).timeout.connect(_chop_test)
-	if args.has("wallet") and not OS.has_feature("web"):   # desktop testing only: read that wallet's account
+	if args.has("wallet") and not OS.has_feature("web"):   # desktop testing only: link that wallet (its account needs a sign-in)
 		ProfileUI.account.set_wallet(args["wallet"])
 		if args.has("profile_open"):
 			ProfileUI.open_menu()

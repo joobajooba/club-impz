@@ -845,14 +845,14 @@ func _render_information() -> void:
 		["Total level", str(profile.total) if profile.has("total") else NOT_BUILT],
 		["Lifetime player XP", _n(profile.lifetime) if profile.has("lifetime") else NOT_BUILT],
 		["Joined", profile.get("joined", "") if profile.get("joined", "") != "" else "-"],
-		["Imp Coins", AccountPanel.format_coins(coins) if coins >= 0.0 else "Connect a wallet"],
-		["Wallet", _short(wallet) if wallet != "" else "Not connected"],
+		["Imp Coins", AccountPanel.format_coins(coins) if coins >= 0.0 else ("Connect a wallet" if AgeGate.can_link_wallet() else "-")],
+		["Wallet", _short(wallet) if wallet != "" else ("Not connected" if AgeGate.can_link_wallet() else "-")],
 		["Impz held", str(profile.get("imps", []).size()) if wallet != "" else "-"],
 	]
 	for r in rows:
 		grid.add_child(UIKit.label(r[0], UIKit.MUTED, 15))
 		grid.add_child(UIKit.label(str(r[1]), UIKit.RARE if r[0] == "Imp Coins" and coins >= 0.0 else Color.WHITE, 15))
-	if is_self:
+	if is_self and AgeGate.can_link_wallet():
 		_content.add_child(_vspace())
 		var b := UIKit.button("Change username", true, func(): close(); ProfileUI.open_menu())
 		b.custom_minimum_size = Vector2(200, MIN_TAP)
@@ -861,7 +861,7 @@ func _render_information() -> void:
 
 
 static func _short(address: String) -> String:
-	return address.substr(0, 6) + "..." + address.right(4) if address.length() > 12 else address
+	return ProfileUI.WalletBridge.short_address(address)
 
 
 # --- the title / emblem picker -----------------------------------------------------------------

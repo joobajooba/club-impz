@@ -9,6 +9,7 @@ extends Node
 ## - About 10 times a second the game sends where its Imp is. The server checks it and passes it on.
 ## - The server decides names and looks: a signed-in impz.club account (Profile menu) shows its
 ##   username and the traits its wallet holds; everyone else is "Guest 1234" in the base Imp.
+## - The game joins once the player has said their age group (AgeGate). Under 18s are always guests.
 ## If the server can't be reached the game carries on alone and tries again every few seconds.
 ## - One game per player: the hello carries this browser's device id (and the wallet when signed in). A
 ##   newer game with the same id or wallet replaces this one, which then stops (state "replaced") and
@@ -113,7 +114,7 @@ func _process(delta: float) -> void:
 			return                        # another window has this player now: stay out until a reload
 		# Join only once a world has loaded, so the hello carries the real spawn spot: the server takes
 		# the hello's position as given and holds every later move to running speed (anti-cheat).
-		if url != "" and not _me().is_empty():
+		if url != "" and AgeGate.known() and not _me().is_empty():
 			_retry_in -= delta
 			if _retry_in <= 0.0:
 				_connect()
@@ -191,6 +192,8 @@ func _me() -> Array:
 
 
 func _account() -> Array:
+	if not AgeGate.can_link_wallet():
+		return ["", ""]
 	var panel = ProfileUI.get("account")
 	return [str(panel.wallet), str(panel.session)] if panel else ["", ""]
 
@@ -201,7 +204,7 @@ func _hello() -> void:
 	_auth = acct
 	_world = me[0] if me else "hub"
 	var pos: Vector3 = me[1] if me else Vector3.ZERO
-	_send({t = "hello", v = 1, world = _world, p = [pos.x, pos.y, pos.z], y = me[2] if me else 0.0,
+	_send({t = "hello", v = 1, age = AgeGate.group, world = _world, p = [pos.x, pos.y, pos.z], y = me[2] if me else 0.0,
 			m = me[3] if me else 0, look = Look.worn, wallet = acct[0], session = acct[1], device = _device})
 
 

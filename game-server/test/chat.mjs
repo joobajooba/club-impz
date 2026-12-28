@@ -15,7 +15,7 @@ function join(world) {
   const ws = new WebSocket(`ws://localhost:${PORT}/ws`);
   const got = [];
   ws.on("message", (d) => got.push(JSON.parse(String(d))));
-  ws.on("open", () => ws.send(JSON.stringify({ t: "hello", world, p: [0, 0, 0], y: 0, m: 0 })));
+  ws.on("open", () => ws.send(JSON.stringify({ t: "hello", age: "18_plus", world, p: [0, 0, 0], y: 0, m: 0 })));
   return { ws, got, say: (text) => ws.send(JSON.stringify({ t: "chat", text })) };
 }
 const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
