@@ -105,8 +105,9 @@ static func chain_name(chain_id: int) -> String:
 	return CHAIN_NAMES.get(chain_id, "Chain %d" % chain_id)
 
 
+## 0x71c7…8976f, the same short form as the website. The full address is never shown anywhere in the game.
 static func short_address(address: String) -> String:
-	return address if address.length() < 12 else "%s…%s" % [address.left(6), address.right(4)]
+	return address if address.length() < 12 else "%s…%s" % [address.left(6).to_lower(), address.right(5).to_lower()]
 
 
 func _ready() -> void:

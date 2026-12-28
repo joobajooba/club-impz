@@ -1,6 +1,7 @@
 extends Modal
 ## The teleport menu (J00BA, 2026-11-14), the TeleportMenu autoload. T opens it: a button for the hub and for each
-## biome of The Wilds, and a button for each other player online, which takes you to their world and beside them.
+## biome of The Wilds, and a button for each other player online, which takes you to their world and beside them
+## (not for players aged 13 and under: AgeGate).
 ## T or Esc closes it. T still tames when you are looking at an animal (characters/gatherer.gd takes the key first).
 ## This answers game_worlds.md's open question "can players return to the hub from anywhere": yes, from this menu.
 ## The server takes a teleport as a jump at most every 3 s (game-server "tp"), so the menu waits that long too.
@@ -83,7 +84,7 @@ func _render() -> void:
 	var here: String = "hub" if world == "hub" else (world.trim_prefix("wilds_") if world.begins_with("wilds_") else "")
 	var wait := _wait_left()
 	var can_go := wait <= 0.0 and not _going
-	_note("Wait %d s before teleporting again." % ceili(wait) if wait > 0.0 else "Pick a place or a player.")
+	_note("Wait %d s before teleporting again." % ceili(wait) if wait > 0.0 else ("Pick a place or a player." if AgeGate.can_chat() else "Pick a place."))
 	_heading("Places")
 	var grid := GridContainer.new()
 	grid.columns = 3
@@ -95,6 +96,8 @@ func _render() -> void:
 		b.custom_minimum_size = Vector2(212, 64)
 		b.tooltip_text = "Teleport to the hub" if p[0] == "hub" else "Load the %s and arrive in its middle" % p[1]
 		grid.add_child(b)
+	if not AgeGate.can_chat():
+		return
 	_list.add_child(UIKit.divider())
 	_heading("Players")
 	var others := Net.others()

@@ -4,6 +4,7 @@ extends CanvasLayer
 ##                 Enter starts typing (the Imp stands still meanwhile), Enter sends, Esc stops. At most 200
 ##                 characters; ChatFilter refuses slurs and abuse and stars out swearing (the server checks again).
 ##   World events  the comms: ore events starting and running out (OreEvents), and anything sent to event().
+## Players aged 13 and under have no Global channel, only World events (AgeGate, D-153; the server sends them no chat).
 ## The box starts open when the player joins (the user, 2026-12-12); the × button closes it, and the Chat button on
 ## the right edge (or Enter) opens it again, counting what came in meanwhile.
 
@@ -36,6 +37,17 @@ func _ready() -> void:
 	_build()
 	OreEvents.started.connect(_on_ore_started)
 	OreEvents.ended.connect(_on_ore_ended)
+	AgeGate.answered.connect(_apply_age)
+	_apply_age()
+
+
+func _apply_age() -> void:
+	_tabs["global"].visible = AgeGate.can_chat()
+	if not AgeGate.can_chat():
+		channel = "events"
+		_unread.global = 0
+	else:
+		channel = "global"
 	_render()
 
 
@@ -71,6 +83,8 @@ func load_history(list: Array) -> void:
 
 
 func _add(ch: String, line: Dictionary) -> void:
+	if ch == "global" and not AgeGate.can_chat():
+		return
 	_lines[ch].append(line)
 	if _lines[ch].size() > KEEP:
 		_lines[ch].pop_front()
@@ -84,6 +98,8 @@ func _add(ch: String, line: Dictionary) -> void:
 # --- sending -----------------------------------------------------------------------------------------
 
 func _send(text: String) -> void:
+	if not AgeGate.can_chat():
+		return
 	if text.strip_edges().length() > ChatFilter.MAX:
 		system("Too long: messages can be at most %d characters." % ChatFilter.MAX)
 		return                  # left in the box so it can be shortened
@@ -133,6 +149,8 @@ func _on_ore_ended(id: int) -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	var k := event as InputEventKey
+	if not AgeGate.can_chat():
+		return
 	if k and k.pressed and not k.echo and (k.keycode == KEY_ENTER or k.keycode == KEY_KP_ENTER) and not _modal_open():
 		open()
 		_set_channel("global")
@@ -230,7 +248,7 @@ func _refresh_buttons() -> void:
 		b.add_theme_color_override("font_hover_color", UIKit.RARE if ch == channel else Color.WHITE)
 		b.add_theme_stylebox_override("normal", UIKit.button_box("pressed" if ch == channel else "normal", UIKit.SLOT, 6.0))
 	var total: int = _unread.global + _unread.events
-	_open_button.text = "Chat" + (" (%d)" % total if total > 0 else "")
+	_open_button.text = ("Chat" if AgeGate.can_chat() else "Events") + (" (%d)" % total if total > 0 else "")
 
 
 func _update_count(text: String) -> void:
@@ -273,7 +291,7 @@ func _build() -> void:
 	var x := UIKit.button("×", true, close)
 	x.custom_minimum_size = Vector2(48, 48)
 	x.add_theme_font_size_override("font_size", 24)
-	x.tooltip_text = "Close chat"
+	x.tooltip_text = "Close"
 	head.add_child(x)
 
 	_log = RichTextLabel.new()
@@ -323,7 +341,6 @@ func _build() -> void:
 	_open_button.offset_right = -16
 	_open_button.offset_top = -73
 	_open_button.offset_bottom = -16
-	_open_button.tooltip_text = "Open chat"
 	_open_button.add_theme_font_size_override("font_size", 24)
 	root.add_child(_open_button)
 	_panel.visible = true           # starts open when the player joins (2026-12-12); × closes it

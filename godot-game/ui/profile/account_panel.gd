@@ -12,7 +12,8 @@ extends VBoxContainer
 ##
 ## Everything goes through the site's own server, https://www.impz.club/api/profile (impz-club repo,
 ## api/profile.js), never straight to Supabase: the server holds the secret key and checks the rules.
-## - Reading an account is public. Changing the username needs a session.
+## - Reading or changing an account needs its wallet's session, so nobody can look up whose wallet is whose.
+## - The wallet is only ever shown shortened (WalletBridge.short_address).
 ## - A session comes from signing a free message with the wallet (the site's own sign-in, 7 days),
 ##   and is kept in user://impz_sessions.cfg (the browser's storage in the web build).
 ## - Saving makes the account if the wallet has none yet, so a new player's account lands in the
@@ -35,6 +36,7 @@ var ui: Node                 # the ProfileUI that owns this panel, for its _butt
 var wallet := ""             # the connected wallet, lower case ("" = none)
 var session := ""
 var profile = null           # the profiles row, or null when the wallet has no account yet
+var loaded := false          # the account has been read since the wallet connected
 var unclaimed := 0.0         # staking coins this wallet can still claim (0 once claimed)
 
 var status: Label
@@ -84,7 +86,6 @@ func _ready() -> void:
 	name_note.custom_minimum_size.x = 190     # wraps inside the field's column
 	fields.add_child(name_note)
 	wallet_label = _row("Wallet")
-	wallet_label.mouse_filter = Control.MOUSE_FILTER_PASS   # shows the full address on hover
 	joined_label = _row("Joined")
 	coins_label = _row("Imp Coins")
 	coins_label.add_theme_color_override("font_color", UIKit.RARE)
@@ -112,7 +113,7 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	_since_read += delta
-	if wallet != "" and not _busy and not _edited() \
+	if session != "" and not _busy and not _edited() \
 			and _since_read >= (REFRESH if is_visible_in_tree() else REFRESH_SHUT):
 		refresh()
 
@@ -188,10 +189,11 @@ func set_wallet(address: String) -> void:
 	wallet = address
 	session = _stored_session(wallet)
 	profile = null
+	loaded = false
 	unclaimed = 0.0
 	username.text = ""
 	_note("")
-	_show("Loading your impz.club account…" if wallet != "" else "")
+	_show("Loading your impz.club account…" if session != "" else "")
 	changed.emit()
 	if wallet != "":
 		refresh()
@@ -202,9 +204,9 @@ func set_wallet(address: String) -> void:
 
 
 ## Reads the account again, and what the wallet can still claim. ProfileUI also calls this when
-## the menu opens.
+## the menu opens. Only once signed in: the server shows an account to nobody else.
 func refresh() -> void:
-	if wallet == "" or _busy or _reading:
+	if wallet == "" or session == "" or _busy or _reading:
 		return
 	_reading = true
 	_since_read = 0.0
@@ -216,7 +218,11 @@ func refresh() -> void:
 		return
 	if c.ok and c.data is Dictionary:
 		unclaimed = 0.0 if bool(c.data.get("imp_coin_claimed", false)) else float(c.data.get("portable_imp_coin", 0))
-	if r.ok:
+	if r.code == 401:
+		_forget_session()
+		_show("Your sign-in ran out. Sign in again to see your account.", BAD)
+	elif r.ok:
+		loaded = true
 		_take(r.data if r.data is Dictionary else null)
 	else:
 		_show("Couldn't reach impz.club: %s" % r.error, BAD)
@@ -245,12 +251,11 @@ func _show(message := "", color: Color = Color(0.75, 0.74, 0.68)) -> void:
 	claim.visible = linked and unclaimed > 0.0
 	claim.text = "Claim %s Imp Coins" % format_coins(unclaimed)
 	username.editable = session != ""
-	username.placeholder_text = "3 to 24 letters or numbers" if session != "" else "No username yet"
+	username.placeholder_text = "3 to 24 letters or numbers" if session != "" else "Sign in to see it"
 	wallet_label.text = WalletBridge.short_address(wallet)
-	wallet_label.tooltip_text = wallet
 	var date := joined()
-	joined_label.text = date if date != "" else ("Not yet: save a username" if profile == null else "—")
-	coins_label.text = format_coins(coin_balance())
+	joined_label.text = date if date != "" else ("Not yet: save a username" if loaded and profile == null else "—")
+	coins_label.text = format_coins(coin_balance()) if session != "" else "—"
 	for b in [sign_in, save, claim]:
 		b.disabled = _busy
 	status.add_theme_color_override("font_color", color)
@@ -258,10 +263,12 @@ func _show(message := "", color: Color = Color(0.75, 0.74, 0.68)) -> void:
 		status.text = message
 	elif not linked:
 		status.text = "Connect with Glyph to use your impz.club account, with the same username and Imp Coins as on the website."
-	elif profile == null:
-		status.text = "This wallet has no impz.club account yet. Sign in and pick a username to make one."
 	elif session == "":
-		status.text = "Your impz.club account. Sign in to change your username."
+		status.text = "Sign in with your wallet to see your impz.club account, or to make one. It's free."
+	elif not loaded:
+		status.text = "Loading your impz.club account…"
+	elif profile == null:
+		status.text = "This wallet has no impz.club account yet. Pick a username to make one."
 	else:
 		status.text = "Signed in to your impz.club account."
 
@@ -297,13 +304,16 @@ func _on_sign_in() -> void:
 		return
 	session = str(r.data.session)
 	_store_session(wallet, session)
-	_show("Signed in. Pick a username and save it." if saved_name() == "" else "Signed in.", GOOD)
+	_show("Signed in.", GOOD)
 	changed.emit()
 	refresh()
 
 
 func _on_save() -> void:
 	if wallet == "" or session == "" or _busy:
+		return
+	if not loaded:                          # an account that hasn't been read yet could lose its joined date
+		_show("Your account is still loading. Try again in a moment.")
 		return
 	var nick := username.text.strip_edges()
 	if nick.length() < 3:
@@ -401,6 +411,10 @@ func _store_session(address: String, token: String) -> void:
 
 func _forget_session() -> void:
 	session = ""
+	profile = null                          # signed out: nothing of the account stays on screen
+	loaded = false
+	unclaimed = 0.0
+	username.text = ""
 	_store_session(wallet, "")
 	changed.emit()
 

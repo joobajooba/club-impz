@@ -9,6 +9,7 @@ One small Node program (`server.mjs`) that runs the beta on a single web address
 ## Who players are
 
 - **Signed in** (Profile menu: Glyph, then "Sign in with your wallet"): others see the impz.club username in gold, and only the traits that wallet's Impz have. The server checks both with impz.club. This needs impz-club PR #8 to be live.
+- **Ages:** the game asks the player's age group before joining and says `age: "13_under"`, `"14_17"` or `"18_plus"` in its `hello`. Chat, live and recent, is only for 14 and over. Signing in with a wallet is only for 18 and over; everyone younger is a guest. A game that says nothing clear gets neither. The group is held in memory for that connection only: it isn't saved, logged or shown to other players. `node test/age.mjs` checks this. It is the player's own word; nothing proves an age.
 - **Everyone else** plays as `Guest 1234` in the base green Imp. Anyone can join. There is nothing to sign up for.
 
 ## What the server checks
@@ -54,7 +55,7 @@ Testing: `EVENT_SCALE=600` speeds the clock up (a 15-minute event lasts 1.5 s), 
 
 ## Global chat
 
-`{t: "chat", text}` from a player goes to everyone online, in every world, as `{t: "chat", id, name, guest, text}`.
+`{t: "chat", text}` from a player goes to everyone online aged 14 or over, in every world, as `{t: "chat", id, name, guest, text}`.
 The server cleans the text (control and zero width characters removed, at most 200 characters) and runs it through
 `chat_filter.mjs`, which uses the word lists in `godot-game/data/chat_filter.json` (the game checks with the same lists
 first). Slurs, hate, sexist and self-harm abuse are refused with `{t: "chat_blocked", why: "filter"}`, and swearing is

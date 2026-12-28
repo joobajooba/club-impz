@@ -54,7 +54,7 @@ func _render() -> void:
 	var status := ""
 	match Look.state:
 		"none":
-			status = "No wallet connected. Connect one in your Profile (P) to count your Impz."
+			status = "No wallet connected. Connect one in your Profile (P) to count your Impz." if AgeGate.can_link_wallet() else "You're playing as a guest."
 		"loading":
 			status = "Counting the Impz in your wallet…"
 		"error":
@@ -160,4 +160,4 @@ func _next_step(n: int) -> int:
 
 
 func _short(address: String) -> String:
-	return address if address.length() < 12 else address.substr(0, 6) + "…" + address.substr(address.length() - 4)
+	return ProfileUI.WalletBridge.short_address(address)

@@ -71,6 +71,7 @@ func _ready() -> void:
 	Settings.changed.connect(_redraw_portrait)     # a new text size or font resizes the card, which clears the portrait
 	if ProfileUI.account:
 		ProfileUI.account.changed.connect(_on_account)
+	AgeGate.answered.connect(_on_account)
 	Net.status_changed.connect(_on_account)
 	Save.profile_changed.connect(_on_title)
 	_on_title()
@@ -333,10 +334,17 @@ func _on_account() -> void:
 	else:
 		_name.text = "Guest"
 	var tip := "Your profile (P): click to open it"
-	if wallet == "":
+	if not AgeGate.can_link_wallet():
+		_coins.text = "Playing as a guest"
+		_coins.add_theme_color_override("font_color", UIKit.MUTED)
+	elif wallet == "":
 		_coins.text = "Connect a wallet"
 		_coins.add_theme_color_override("font_color", UIKit.MUTED)
 		tip += "\nConnect your wallet to use your impz.club account and Imp Coins"
+	elif acct.session == "":
+		_coins.text = "Sign in to see coins"
+		_coins.add_theme_color_override("font_color", UIKit.MUTED)
+		tip += "\nSign in with your wallet in the Profile menu to see your account"
 	else:
 		_coins.text = AccountPanel.format_coins(acct.coin_balance())
 		_coins.add_theme_color_override("font_color", UIKit.RARE)

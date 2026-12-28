@@ -137,7 +137,7 @@ function player(extra = {}) {
     return null;
   };
   return { ws, got, opened, next, send: (m) => ws.send(JSON.stringify(m)),
-    hello: () => ws.send(JSON.stringify({ t: "hello", world: "hub", p: [0, 0, 0], y: 0, m: 0, look: {}, ...extra })) };
+    hello: () => ws.send(JSON.stringify({ t: "hello", age: "18_plus", world: "hub", p: [0, 0, 0], y: 0, m: 0, look: {}, ...extra })) };
 }
 
 const g = player();
